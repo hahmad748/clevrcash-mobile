@@ -7,7 +7,9 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Image,
+  Share,
 } from 'react-native';
+import Clipboard from '@react-native-clipboard/clipboard';
 import {useNavigation, useFocusEffect} from '@react-navigation/native';
 import {MaterialIcons} from '@react-native-vector-icons/material-icons';
 import {useTheme} from '../../../contexts/ThemeContext';
@@ -17,6 +19,7 @@ import {apiClient} from '../../../services/apiClient';
 import type {DashboardSummary, Transaction} from '../../../types/api';
 import {styles} from './styles';
 import {ScreenWrapper} from '../../../components/ScreenWrapper';
+import {showError, showSuccess} from '../../../utils/flashMessage';
 
 export function DashboardScreen() {
   const navigation = useNavigation();
@@ -67,6 +70,29 @@ export function DashboardScreen() {
   const formatCurrency = (amount: number, currency: string = defaultCurrency) => {
     const sign = amount < 0 ? '-' : '';
     return `${sign}${currency} ${Math.abs(amount).toFixed(2)}`;
+  };
+
+  const handleCopyFriendCode = () => {
+    if (!user?.friend_code) {
+      showError('Unavailable', 'Friend code is not available yet.');
+      return;
+    }
+    Clipboard.setString(user.friend_code);
+    showSuccess('Copied', 'Friend code copied');
+  };
+
+  const handleShareFriendCode = async () => {
+    if (!user?.friend_code) {
+      showError('Unavailable', 'Friend code is not available yet.');
+      return;
+    }
+    try {
+      await Share.share({
+        message: `Add me on ClevrCash with my friend code: ${user.friend_code}`,
+      });
+    } catch (error: any) {
+      showError('Error', error.message || 'Failed to share friend code');
+    }
   };
 
   // Get values directly from API response
@@ -132,9 +158,29 @@ export function DashboardScreen() {
               </View>
               <TouchableOpacity
                 style={[styles.addFriendButton, {backgroundColor: primaryColor}]}
-                onPress={() => navigation.navigate('SearchFriends' as never)}>
+                onPress={() => navigation.navigate('InviteFriend' as never)}>
                 <Text style={styles.addFriendText}>+ Friends</Text>
               </TouchableOpacity>
+            </View>
+            <View style={styles.friendCodeSection}>
+              <Text style={[styles.friendCodeLabel, {color: secondaryTextColor}]}>Your Friend Code</Text>
+              <View style={styles.friendCodeRow}>
+                <Text style={[styles.friendCodeText, {color: textColor}]}>
+                  {user?.friend_code || 'Not available'}
+                </Text>
+                <View style={styles.friendCodeActions}>
+                  <TouchableOpacity
+                    style={[styles.friendCodeActionBtn, {backgroundColor: primaryColor}]}
+                    onPress={handleCopyFriendCode}>
+                    <Text style={styles.friendCodeActionText}>Copy</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.friendCodeActionBtn, {backgroundColor: secondaryTextColor}]}
+                    onPress={handleShareFriendCode}>
+                    <Text style={styles.friendCodeActionText}>Share</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
             </View>
           </View>
 

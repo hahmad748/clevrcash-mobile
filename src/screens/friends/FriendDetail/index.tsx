@@ -5,8 +5,8 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
   RefreshControl,
+  Linking,
 } from 'react-native';
 import {useRoute, useNavigation, useFocusEffect} from '@react-navigation/native';
 import {MaterialIcons} from '@react-native-vector-icons/material-icons';
@@ -16,16 +16,24 @@ import {useAuth} from '../../../contexts/AuthContext';
 import {apiClient} from '../../../services/apiClient';
 import {ManageRelationshipModal} from '../../../components/modals/ManageRelationshipModal';
 import type {User, FriendBalance, Transaction, Group} from '../../../types/api';
+import {inviteShareService} from '../../../services/inviteShareService';
 import {styles} from './styles';
 import { showError, showSuccess } from '../../../utils/flashMessage';
 
 export function FriendDetailScreen() {
   const route = useRoute();
   const navigation = useNavigation();
-  const {colors, isDark} = useTheme();
+  const {colors} = useTheme();
   const {brand} = useBrand();
   const {user} = useAuth();
-  const {friendId} = route.params as {friendId: number};
+  const {friendId, invitationId, invitedContact} = route.params as {
+    friendId: number;
+    invitationId?: number;
+    invitedContact?: boolean;
+  };
+  const isInvitedContact = Boolean(invitedContact) || friendId < 0;
+  const resolvedInvitationId =
+    invitationId ?? (friendId < 0 ? Math.abs(friendId) : undefined);
   const [friend, setFriend] = useState<User | null>(null);
   const [balance, setBalance] = useState<FriendBalance | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -44,6 +52,21 @@ export function FriendDetailScreen() {
   const loadFriendData = useCallback(async () => {
     try {
       setLoading(true);
+      if (isInvitedContact && resolvedInvitationId) {
+        const invited = await apiClient.getInvitedContact(resolvedInvitationId);
+        setFriend(invited);
+        setBalance({
+          balance: 0,
+          converted_balance: 0,
+          converted_currency: defaultCurrency,
+          friend: invited,
+          balances_by_currency: [],
+        });
+        setTransactions([]);
+        setSharedGroups([]);
+        return;
+      }
+
       const [balanceData, transactionsData, sharedGroupsData] = await Promise.all([
         apiClient.getFriendBalance(friendId),
         apiClient.getFriendTransactions(friendId, {per_page: 10}),
@@ -59,7 +82,7 @@ export function FriendDetailScreen() {
     } finally {
       setLoading(false);
     }
-  }, [friendId]);
+  }, [friendId, isInvitedContact, resolvedInvitationId, defaultCurrency]);
 
   useEffect(() => {
     loadFriendData();
@@ -76,7 +99,7 @@ export function FriendDetailScreen() {
     setRefreshing(true);
     await loadFriendData();
     setRefreshing(false);
-  }, [friendId]);
+  }, [loadFriendData]);
 
   const formatCurrency = (amount: number, currency: string = defaultCurrency) => {
     const sign = amount < 0 ? '-' : '';
@@ -101,6 +124,16 @@ export function FriendDetailScreen() {
 
   const handleRemind = async () => {
     try {
+      if (isInvitedContact && resolvedInvitationId) {
+        const reminder = await apiClient.remindInvitedContact(resolvedInvitationId);
+        if (reminder.phone) {
+          await inviteShareService.openSms(reminder.phone, reminder.suggested_message);
+        } else {
+          await Linking.openURL(`mailto:${friend?.email || ''}`);
+        }
+        showSuccess('Success', 'Reminder prepared');
+        return;
+      }
       await apiClient.remindFriend(friendId);
       showSuccess('Success', 'Reminder sent successfully');
     } catch (error: any) {
@@ -157,12 +190,17 @@ export function FriendDetailScreen() {
               </View>
               <View style={styles.headerInfo}>
                 <Text style={[styles.friendName, {color: textColor}]}>{friend.name}</Text>
-                <Text style={[styles.friendEmail, {color: secondaryTextColor}]}>{friend.email}</Text>
+                <Text style={[styles.friendEmail, {color: secondaryTextColor}]}>
+                  {isInvitedContact
+                    ? `${friend.profile_associated ? 'Profile linked' : `Invited (${friend.invite_status || 'pending'})`} - ${friend.phone || friend.email || ''}`
+                    : friend.email}
+                </Text>
               </View>
             </View>
           </View>
 
           {/* Your Balance Card */}
+          {!isInvitedContact && (
           <View style={[styles.card, {backgroundColor: cardBackground}]}>
             <View style={styles.cardHeader}>
               <Text style={[styles.cardTitle, {color: textColor}]}>Your Balance</Text>
@@ -190,9 +228,10 @@ export function FriendDetailScreen() {
               </TouchableOpacity>
             )}
           </View>
+          )}
 
           {/* Balances by Currency Card */}
-          {balancesByCurrency.length > 0 && (
+          {!isInvitedContact && balancesByCurrency.length > 0 && (
             <View style={[styles.card, {backgroundColor: cardBackground}]}>
               <Text style={[styles.cardTitle, {color: textColor}]}>Balances by Currency</Text>
               <View style={styles.currencyBalancesList}>
@@ -231,6 +270,7 @@ export function FriendDetailScreen() {
           )}
 
           {/* Transaction History Card */}
+          {!isInvitedContact && (
           <View style={[styles.card, {backgroundColor: cardBackground}]}>
             <View style={styles.cardHeader}>
               <Text style={[styles.cardTitle, {color: textColor}]}>Transaction History</Text>
@@ -337,9 +377,10 @@ export function FriendDetailScreen() {
               </Text>
             )}
           </View>
+          )}
 
           {/* Shared Groups Card */}
-          {sharedGroups.length > 0 && (
+          {!isInvitedContact && sharedGroups.length > 0 && (
             <View style={[styles.card, {backgroundColor: cardBackground}]}>
               <View style={styles.cardHeader}>
                 <Text style={[styles.cardTitle, {color: textColor}]}>Shared Groups</Text>
@@ -388,7 +429,7 @@ export function FriendDetailScreen() {
               <TouchableOpacity
                 style={[styles.actionButton, {backgroundColor: primaryColor}]}
                 onPress={handleSettleUp}>
-                <Text style={styles.actionButtonText}>Settle Payment</Text>
+                <Text style={styles.actionButtonText}>{isInvitedContact ? 'Add Expense' : 'Settle Payment'}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[
@@ -425,7 +466,15 @@ export function FriendDetailScreen() {
             onPress={() => {
               navigation.navigate('Expenses' as never, {
                 screen: 'CreateExpense',
-                params: {friendId},
+                params: isInvitedContact
+                  ? {
+                      externalParticipant: {
+                        name: friend.name,
+                        email: friend.email,
+                        phone: friend.phone,
+                      },
+                    }
+                  : {friendId},
               } as never);
             }}>
             <MaterialIcons name="add" size={24} color="#FFFFFF" />

@@ -17,6 +17,7 @@ import {apiClient} from '../../../services/apiClient';
 import {ScreenWrapper} from '../../../components/ScreenWrapper';
 import type {User, FriendBalance, Friendship} from '../../../types/api';
 import {styles} from './styles';
+import {showError, showSuccess} from '../../../utils/flashMessage';
 
 export function FriendsListScreen() {
   const navigation = useNavigation();
@@ -101,7 +102,11 @@ export function FriendsListScreen() {
   }, [searchQuery]);
 
   const handleFriendPress = (friend: User) => {
-    navigation.navigate('FriendDetail' as never, {friendId: friend.id} as never);
+    (navigation as any).navigate('FriendDetail', {
+      friendId: friend.id,
+      invitationId: friend.invitation_id,
+      invitedContact: !!friend.invited_contact,
+    });
   };
 
   const getFriendBalance = (friendId: number): FriendBalance | null => {
@@ -138,7 +143,7 @@ export function FriendsListScreen() {
                 {item.name}
               </Text>
               <Text style={[styles.friendEmail, {color: secondaryTextColor}]} numberOfLines={1}>
-                {item.email}
+                {item.invited_contact ? `Invited: ${item.phone || item.email || 'Pending acceptance'}` : item.email}
               </Text>
             </View>
           </View>
@@ -300,7 +305,7 @@ export function FriendsListScreen() {
               {!searchQuery.trim() && (
                 <TouchableOpacity
                   style={[styles.createButton, {backgroundColor: primaryColor}]}
-                  onPress={() => navigation.navigate('SearchFriends' as never)}>
+                  onPress={() => navigation.navigate('InviteFriend' as never)}>
                   <Text style={styles.createButtonText}>Add Friend</Text>
                 </TouchableOpacity>
               )}
@@ -310,7 +315,7 @@ export function FriendsListScreen() {
         <View style={styles.fabContainer}>
           <TouchableOpacity
             style={[styles.fab, {backgroundColor: primaryColor}]}
-            onPress={() => navigation.navigate('SearchFriends' as never)}>
+            onPress={() => navigation.navigate('InviteFriend' as never)}>
             <MaterialIcons name="add" size={24} color="#FFFFFF" />
           </TouchableOpacity>
         </View>

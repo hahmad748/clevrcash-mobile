@@ -15,7 +15,7 @@ import DeviceInfo from 'react-native-device-info';
 // Find your IP: macOS/Linux: `ipconfig getifaddr en0` or `ifconfig | grep "inet "`
 // Windows: `ipconfig` (look for IPv4 Address)
 // const DEV_API_HOST = '192.168.70.33'; 
-const DEV_API_HOST = '192.168.70.33'; 
+const DEV_API_HOST = '192.168.70.130'; 
 
 // Cache for device type detection
 let isSimulatorCache: boolean | null = null;

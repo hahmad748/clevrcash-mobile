@@ -18,6 +18,8 @@ import {apiClient} from '../../../services/apiClient';
 import type {User, Friendship} from '../../../types/api';
 import {styles} from './styles';
 import {showError, showSuccess} from '../../../utils/flashMessage';
+import {contactsService, type ContactCandidate} from '../../../services/contactsService';
+import {inviteShareService} from '../../../services/inviteShareService';
 
 type MainTab = 'search' | 'invite' | 'pending';
 type PendingTab = 'received' | 'sent';
@@ -37,6 +39,11 @@ export function SearchFriendsScreen() {
   // Invite tab state
   const [email, setEmail] = useState('');
   const [sendingInvite, setSendingInvite] = useState(false);
+  const [friendCode, setFriendCode] = useState('');
+  const [invitingByCode, setInvitingByCode] = useState(false);
+  const [contacts, setContacts] = useState<ContactCandidate[]>([]);
+  const [loadingContacts, setLoadingContacts] = useState(false);
+  const [invitingContactId, setInvitingContactId] = useState<string | null>(null);
 
   // Pending tab state
   const [pendingRequests, setPendingRequests] = useState<Friendship[]>([]);
@@ -167,6 +174,62 @@ export function SearchFriendsScreen() {
       showError('Error', error.message || 'Failed to send invitation');
     } finally {
       setSendingInvite(false);
+    }
+  };
+
+  const handleAddByCode = async () => {
+    if (!friendCode.trim()) {
+      showError('Error', 'Please enter a friend code');
+      return;
+    }
+
+    setInvitingByCode(true);
+    try {
+      await apiClient.requestFriendByCode(friendCode.trim().toUpperCase());
+      showSuccess('Success', 'Friend request sent');
+      setFriendCode('');
+    } catch (error: any) {
+      showError('Error', error.message || 'Failed to send request by code');
+    } finally {
+      setInvitingByCode(false);
+    }
+  };
+
+  const loadContacts = async () => {
+    setLoadingContacts(true);
+    try {
+      const candidates = await contactsService.getInviteCandidates();
+      setContacts(candidates);
+      if (candidates.length === 0) {
+        showError('No Contacts', 'No contacts with phone/email found or permission denied.');
+      }
+    } catch (error) {
+      showError('Error', 'Unable to read contacts');
+    } finally {
+      setLoadingContacts(false);
+    }
+  };
+
+  const handleInviteContact = async (contact: ContactCandidate) => {
+    setInvitingContactId(contact.id);
+    try {
+      const payload = {
+        name: contact.name,
+        email: contact.email,
+        phone: contact.phone,
+        channel: contact.phone ? ('sms' as const) : ('email' as const),
+      };
+      const response = await apiClient.inviteFriendByContact(payload);
+
+      if (contact.phone) {
+        await inviteShareService.openSms(contact.phone, response.suggested_message);
+      }
+
+      showSuccess('Success', `Invitation prepared for ${contact.name}`);
+    } catch (error: any) {
+      showError('Error', error.message || 'Failed to invite contact');
+    } finally {
+      setInvitingContactId(null);
     }
   };
 
@@ -448,6 +511,77 @@ export function SearchFriendsScreen() {
                 <Text style={styles.sendInviteButtonText}>Send Invitation</Text>
               )}
             </TouchableOpacity>
+          </View>
+
+          <View style={[styles.card, {backgroundColor: cardBackground}]}>
+            <View style={[styles.cardIconContainer, {backgroundColor: primaryColor + '30'}]}>
+              <MaterialIcons name="vpn-key" size={24} color={primaryColor} />
+            </View>
+            <Text style={[styles.cardTitle, {color: textColor}]}>Add by Friend Code</Text>
+            <TextInput
+              style={[styles.emailInput, {color: textColor, borderColor: secondaryTextColor + '30'}]}
+              placeholder="Enter friend code"
+              placeholderTextColor={secondaryTextColor}
+              value={friendCode}
+              onChangeText={setFriendCode}
+              autoCapitalize="characters"
+              autoCorrect={false}
+            />
+            <TouchableOpacity
+              style={[styles.sendInviteButton, {backgroundColor: primaryColor, marginTop: 12}]}
+              onPress={handleAddByCode}
+              disabled={invitingByCode || !friendCode.trim()}>
+              {invitingByCode ? (
+                <ActivityIndicator color="#FFFFFF" size="small" />
+              ) : (
+                <Text style={styles.sendInviteButtonText}>Send Friend Request</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+
+          <View style={[styles.card, {backgroundColor: cardBackground}]}>
+            <View style={[styles.cardIconContainer, {backgroundColor: primaryColor + '30'}]}>
+              <MaterialIcons name="contacts" size={24} color={primaryColor} />
+            </View>
+            <Text style={[styles.cardTitle, {color: textColor}]}>Invite From Contacts</Text>
+            <TouchableOpacity
+              style={[styles.sendInviteButton, {backgroundColor: primaryColor}]}
+              onPress={loadContacts}
+              disabled={loadingContacts}>
+              {loadingContacts ? (
+                <ActivityIndicator color="#FFFFFF" size="small" />
+              ) : (
+                <Text style={styles.sendInviteButtonText}>Load Contacts</Text>
+              )}
+            </TouchableOpacity>
+
+            {contacts.slice(0, 20).map(contact => (
+              <View key={contact.id} style={[styles.resultCard, {backgroundColor: cardBackground, marginTop: 12}]}>
+                <View style={styles.resultInfo}>
+                  <View style={[styles.avatar, {backgroundColor: primaryColor + '30'}]}>
+                    <Text style={[styles.avatarText, {color: primaryColor}]}>
+                      {contact.name.charAt(0).toUpperCase()}
+                    </Text>
+                  </View>
+                  <View style={styles.resultDetails}>
+                    <Text style={[styles.resultName, {color: textColor}]}>{contact.name}</Text>
+                    <Text style={[styles.resultEmail, {color: secondaryTextColor}]}>
+                      {contact.phone || contact.email || ''}
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  style={[styles.inviteButton, {backgroundColor: primaryColor}]}
+                  onPress={() => handleInviteContact(contact)}
+                  disabled={invitingContactId === contact.id}>
+                  {invitingContactId === contact.id ? (
+                    <ActivityIndicator color="#FFFFFF" size="small" />
+                  ) : (
+                    <Text style={styles.inviteButtonText}>Invite</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            ))}
           </View>
         </ScrollView>
       )}

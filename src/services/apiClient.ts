@@ -28,6 +28,7 @@ import type {
   PaginatedResponse,
   Attachment,
   Notification,
+  ExternalParticipant,
 } from '../types/api';
 
 class ApiClient {
@@ -301,6 +302,27 @@ class ApiClient {
     return response.data;
   }
 
+  async searchFriendByCode(code: string): Promise<User> {
+    const response = await apiService.post<ApiResponse<User>>('/friends/search-by-code', {code});
+    return response.data;
+  }
+
+  async requestFriendByCode(code: string): Promise<void> {
+    await apiService.post('/friends/request-by-code', {code});
+  }
+
+  async inviteFriendByContact(data: {
+    name: string;
+    email?: string;
+    phone?: string;
+    channel?: 'email' | 'sms' | 'link';
+  }): Promise<{invitation: FriendInvitation; token: string; invite_url: string; suggested_message: string}> {
+    const response = await apiService.post<
+      ApiResponse<{invitation: FriendInvitation; token: string; invite_url: string; suggested_message: string}>
+    >('/friends/invite-contact', data);
+    return response.data;
+  }
+
   async acceptFriendInvitationByToken(token: string): Promise<Friendship> {
     const response = await apiService.get<ApiResponse<Friendship>>(
       `/friends/accept-invitation/${token}`,
@@ -318,6 +340,18 @@ class ApiClient {
 
   async remindFriend(friendId: number, message?: string): Promise<void> {
     await apiService.post(`/friends/${friendId}/remind`, {message});
+  }
+
+  async getInvitedContact(invitationId: number): Promise<User> {
+    const response = await apiService.get<ApiResponse<User>>(`/friends/invited/${invitationId}`);
+    return response.data;
+  }
+
+  async remindInvitedContact(invitationId: number): Promise<{suggested_message: string; phone?: string}> {
+    const response = await apiService.post<ApiResponse<{suggested_message: string; phone?: string}>>(
+      `/friends/invited/${invitationId}/remind`,
+    );
+    return response.data;
   }
 
   async getFriendBalance(friendId: number): Promise<FriendBalance> {
@@ -556,7 +590,8 @@ class ApiClient {
     notes?: string;
     paid_by: number;
     participants: Array<{
-      user_id: number;
+      user_id?: number;
+      external_participant_id?: number;
       amount?: number;
       percentage?: number;
       shares?: number;
@@ -573,6 +608,11 @@ class ApiClient {
     is_iou?: boolean;
     fx_rate?: number;
     fx_from_currency?: string;
+    external_participants?: Array<{
+      name: string;
+      email?: string;
+      phone?: string;
+    }>;
   }): Promise<Expense> {
     const response = await apiService.post<ApiResponse<Expense>>('/expenses', data);
     return response.data;
@@ -580,6 +620,13 @@ class ApiClient {
 
   async getExpense(expenseId: string): Promise<Expense> {
     const response = await apiService.get<ApiResponse<Expense>>(`/expenses/${expenseId}`);
+    return response.data;
+  }
+
+  async searchExternalParticipants(query: string): Promise<ExternalParticipant[]> {
+    const response = await apiService.get<ApiResponse<ExternalParticipant[]>>(
+      `/expenses/external-participants?q=${encodeURIComponent(query)}`,
+    );
     return response.data;
   }
 
@@ -865,19 +912,6 @@ class ApiClient {
     const response = await apiService.post<ApiResponse<Record<string, number>>>(
       '/currency/rates',
       data,
-    );
-    return response.data;
-  }
-
-  // ==================== Reminders ====================
-  async remindFriend(friendId: number, message?: string): Promise<void> {
-    await apiService.post(`/reminders/friend/${friendId}`, {message});
-  }
-
-  async remindGroup(groupId: string, message?: string): Promise<{sent_to: number}> {
-    const response = await apiService.post<ApiResponse<{sent_to: number}>>(
-      `/reminders/group/${groupId}`,
-      {message},
     );
     return response.data;
   }

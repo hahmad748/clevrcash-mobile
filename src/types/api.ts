@@ -36,6 +36,11 @@ export interface User {
   brand?: Brand;
   two_factor_enabled?: boolean;
   subscription_status?: 'active' | 'canceled' | 'past_due' | null;
+  friend_code?: string;
+  invitation_id?: number;
+  invited_contact?: boolean;
+  invite_status?: 'pending' | 'accepted' | 'expired' | 'cancelled';
+  profile_associated?: boolean;
 }
 
 export interface NotificationPreferences {
@@ -144,10 +149,24 @@ export interface Friendship {
 export interface FriendInvitation {
   id: number;
   inviter_id: number;
-  email: string;
+  invitee_type?: 'email' | 'phone';
+  email?: string;
+  phone?: string;
+  normalized_value?: string;
   token: string;
+  channel?: 'email' | 'sms' | 'link';
+  status?: 'pending' | 'accepted' | 'expired' | 'cancelled';
+  expires_at?: string;
   accepted_at?: string;
   inviter?: User;
+}
+
+export interface ExternalParticipant {
+  id: number;
+  name: string;
+  email?: string;
+  phone?: string;
+  linked_user_id?: number;
 }
 
 // Expense Types
@@ -188,6 +207,8 @@ export interface ExpenseSplit {
   percentage?: number;
   shares?: number;
   user?: User;
+  external_participant_id?: number;
+  external_participant?: ExternalParticipant;
 }
 
 export interface ExpenseItem {

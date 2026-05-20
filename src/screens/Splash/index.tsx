@@ -12,6 +12,7 @@ export function SplashScreen() {
   const {loading: brandLoading, loadBrand, brand} = useBrand();
   const hasNavigatedRef = useRef(false);
   const previousAuthStateRef = useRef<boolean | null>(null);
+  const navigationTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const primaryColor = getBrandColor(brand?.primary_color);
   const overlayColor = getBrandOverlayColor(brand?.primary_color, 0.7);
@@ -49,15 +50,31 @@ export function SplashScreen() {
         previousAuthStateRef.current = isAuthenticated;
         
         // Small delay for smooth transition
-        setTimeout(() => {
+        if (navigationTimeoutRef.current) {
+          clearTimeout(navigationTimeoutRef.current);
+          navigationTimeoutRef.current = null;
+        }
+
+        navigationTimeoutRef.current = setTimeout(() => {
           try {
+            const state = navigation.getState();
+            const availableRoutes = state?.routeNames ?? [];
+
             if (isAuthenticated) {
+              if (!availableRoutes.includes('Main')) {
+                hasNavigatedRef.current = false;
+                return;
+              }
               console.log('navigating to Main from Splash');
               navigation.reset({
                 index: 0,
                 routes: [{name: 'Main' as never}],
               });
             } else {
+              if (!availableRoutes.includes('Auth')) {
+                hasNavigatedRef.current = false;
+                return;
+              }
               console.log('navigating to Auth from Splash 2');
               navigation.reset({
                 index: 0,
@@ -68,12 +85,22 @@ export function SplashScreen() {
             }
           } catch (error) {
             console.error('Navigation error in SplashScreen:', error);
+          } finally {
+            navigationTimeoutRef.current = null;
           }
         }, 2000);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoading, brandLoading, isAuthenticated]);
+
+  useEffect(() => {
+    return () => {
+      if (navigationTimeoutRef.current) {
+        clearTimeout(navigationTimeoutRef.current);
+      }
+    };
+  }, []);
 
 
   // Don't render anything until both auth and brand are loaded to prevent flickering

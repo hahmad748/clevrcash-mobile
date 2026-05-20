@@ -106,6 +106,41 @@ export const styles = StyleSheet.create({
     color: '#FFFFFF',
     ...typography.buttonSmall,
   },
+  friendCodeSection: {
+    marginTop: spacing.md,
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(0, 0, 0, 0.08)',
+  },
+  friendCodeLabel: {
+    ...typography.captionSmall,
+    fontWeight: '600',
+    marginBottom: spacing.xs,
+  },
+  friendCodeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  friendCodeText: {
+    ...typography.body,
+    fontWeight: '700',
+    letterSpacing: 1,
+  },
+  friendCodeActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  friendCodeActionBtn: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: 14,
+  },
+  friendCodeActionText: {
+    color: '#FFFFFF',
+    ...typography.captionSmall,
+    fontWeight: '600',
+  },
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
