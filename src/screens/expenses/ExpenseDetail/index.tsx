@@ -15,6 +15,7 @@ import {apiClient} from '../../../services/apiClient';
 import type {Expense} from '../../../types/api';
 import {styles} from './styles';
 import { showError } from '../../../utils/flashMessage';
+import {getSplitParticipantLabel} from '../../../utils/expenseDisplay';
 
 export function ExpenseDetailScreen() {
   const route = useRoute();
@@ -162,7 +163,7 @@ export function ExpenseDetailScreen() {
                 key={split.id}
                 style={[styles.splitRow, {backgroundColor: colors.surface, borderColor: colors.border}]}>
                 <Text style={[styles.splitUserName, {color: colors.text}]}>
-                  {split.user?.name || 'Unknown'}
+                  {getSplitParticipantLabel(split, user?.id)}
                 </Text>
                 <Text style={[styles.splitAmount, {color: colors.text}]}>
                   {formatCurrency(split.amount, expense.currency || 'USD')}

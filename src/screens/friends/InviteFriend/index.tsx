@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   View,
   Text,
@@ -20,11 +20,17 @@ import type {Friendship} from '../../../types/api';
 import {showError, showSuccess} from '../../../utils/flashMessage';
 import {contactsService, type ContactCandidate} from '../../../services/contactsService';
 import {inviteShareService} from '../../../services/inviteShareService';
-import {styles} from '../SearchFriends/styles';
+import {styles} from './styles';
 import {spacing} from '../../../theme/typography';
 
 type MainTab = 'contacts' | 'invite' | 'pending';
 type PendingTab = 'received' | 'sent';
+
+const TAB_LABELS: Record<MainTab, string> = {
+  contacts: 'Contacts',
+  invite: 'Invite',
+  pending: 'Pending',
+};
 
 export function InviteFriendScreen() {
   const {colors, isDark} = useTheme();
@@ -44,16 +50,23 @@ export function InviteFriendScreen() {
   const [namePromptVisible, setNamePromptVisible] = useState(false);
   const [namePromptValue, setNamePromptValue] = useState('');
   const [namePromptContact, setNamePromptContact] = useState<ContactCandidate | null>(null);
+  const contactsAutoLoadStarted = useRef(false);
+  const contactsLoadInFlight = useRef(false);
 
   const primaryColor = brand?.primary_color || colors.primary;
   const backgroundColor = colors.background;
   const cardBackground = colors.surface;
   const textColor = colors.text;
   const secondaryTextColor = colors.textSecondary;
-  const tabBackground = colors.surface;
-  const activeTabBackground = isDark ? colors.surface + 'CC' : colors.border;
+  const tabBackground = isDark ? colors.border + '40' : colors.border + '80';
+  const activeTabBackground = cardBackground;
+  const borderColor = isDark ? colors.border : '#E8E8E8';
 
-  const loadContacts = useCallback(async () => {
+  const loadContacts = useCallback(async (options?: {isRefresh?: boolean}) => {
+    if (contactsLoadInFlight.current) {
+      return;
+    }
+    contactsLoadInFlight.current = true;
     setLoadingContacts(true);
     try {
       const candidates = await contactsService.getInviteCandidates();
@@ -77,17 +90,38 @@ export function InviteFriendScreen() {
         showError('Permission denied', 'Please allow contacts permission and try again.');
         return;
       }
-      showError('Error', 'Unable to load contacts.');
+      if (error?.message === 'CONTACT_PERMISSION_TIMEOUT') {
+        showError(
+          'Contacts',
+          'Contacts permission timed out. Tap Refresh after allowing access in Settings.',
+        );
+        return;
+      }
+      if (error?.message === 'CONTACTS_FETCH_TIMEOUT') {
+        showError('Contacts', 'Loading contacts took too long. Tap Refresh to try again.');
+        return;
+      }
+      const detail =
+        typeof error?.message === 'string' && error.message.length > 0
+          ? error.message
+          : 'Unable to load contacts.';
+      if (__DEV__) {
+        console.warn('[InviteFriend] loadContacts failed:', error);
+      }
+      showError('Error', detail);
     } finally {
+      contactsLoadInFlight.current = false;
       setLoadingContacts(false);
     }
   }, []);
 
   useEffect(() => {
-    if (activeMainTab === 'contacts' && contacts.length === 0 && !loadingContacts) {
-      loadContacts();
+    if (activeMainTab !== 'contacts' || contactsAutoLoadStarted.current) {
+      return;
     }
-  }, [activeMainTab, contacts.length, loadingContacts, loadContacts]);
+    contactsAutoLoadStarted.current = true;
+    loadContacts();
+  }, [activeMainTab, loadContacts]);
 
   const loadPendingRequests = async () => {
     try {
@@ -264,102 +298,113 @@ export function InviteFriendScreen() {
     );
   };
 
+  const tabSubtitle =
+    activeMainTab === 'contacts'
+      ? 'Invite friends from your phone contacts'
+      : activeMainTab === 'invite'
+        ? 'Send invites by email or friend code'
+        : 'Review friend requests';
+
   return (
     <View style={[styles.container, {backgroundColor}]}>
-      <View style={[styles.mainTabs, {backgroundColor: tabBackground, paddingTop: 0, paddingVertical: spacing.xs}]}>
-        <TouchableOpacity
-          style={[styles.mainTab, activeMainTab === 'contacts' && {backgroundColor: activeTabBackground}]}
-          onPress={() => setActiveMainTab('contacts')}>
-          <MaterialIcons
-            name="contacts"
-            size={20}
-            color={activeMainTab === 'contacts' ? primaryColor : secondaryTextColor}
-          />
-          <Text style={[styles.mainTabText, {color: activeMainTab === 'contacts' ? primaryColor : secondaryTextColor}]}>
-            Contacts
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.mainTab, activeMainTab === 'invite' && {backgroundColor: activeTabBackground}]}
-          onPress={() => setActiveMainTab('invite')}>
-          <MaterialIcons
-            name="email"
-            size={20}
-            color={activeMainTab === 'invite' ? primaryColor : secondaryTextColor}
-          />
-          <Text style={[styles.mainTabText, {color: activeMainTab === 'invite' ? primaryColor : secondaryTextColor}]}>
-            Invite
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.mainTab, activeMainTab === 'pending' && {backgroundColor: activeTabBackground}]}
-          onPress={() => setActiveMainTab('pending')}>
-          <MaterialIcons
-            name="person-add"
-            size={20}
-            color={activeMainTab === 'pending' ? primaryColor : secondaryTextColor}
-          />
-          <Text style={[styles.mainTabText, {color: activeMainTab === 'pending' ? primaryColor : secondaryTextColor}]}>
-            Pending
-          </Text>
-        </TouchableOpacity>
+      <View style={styles.screenHeader}>
+        <Text style={[styles.screenSubtitle, {color: secondaryTextColor}]}>{tabSubtitle}</Text>
+      </View>
+
+      <View style={[styles.mainTabs, {backgroundColor: tabBackground}]}>
+        {(['contacts', 'invite', 'pending'] as MainTab[]).map(tab => (
+          <TouchableOpacity
+            key={tab}
+            style={[styles.mainTab, activeMainTab === tab && {backgroundColor: activeTabBackground}]}
+            onPress={() => setActiveMainTab(tab)}>
+            <MaterialIcons
+              name={tab === 'contacts' ? 'contacts' : tab === 'invite' ? 'email' : 'person-add'}
+              size={14}
+              color={activeMainTab === tab ? primaryColor : secondaryTextColor}
+            />
+            <Text
+              style={[
+                styles.mainTabText,
+                {color: activeMainTab === tab ? primaryColor : secondaryTextColor},
+              ]}>
+              {TAB_LABELS[tab]}
+            </Text>
+          </TouchableOpacity>
+        ))}
       </View>
 
       {activeMainTab === 'contacts' && (
         <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-          <View style={styles.pageHeader}>
-            <Text style={[styles.pageTitle, {color: textColor}]}>Contacts</Text>
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, {color: textColor}]}>
+              {contacts.length > 0 ? `${contacts.length} on device` : 'Phone contacts'}
+            </Text>
+            <TouchableOpacity
+              style={[styles.refreshButton, {backgroundColor: primaryColor + '15'}]}
+              onPress={() => loadContacts({isRefresh: true})}
+              disabled={loadingContacts}>
+              {loadingContacts ? (
+                <ActivityIndicator color={primaryColor} size="small" />
+              ) : (
+                <>
+                  <MaterialIcons name="refresh" size={16} color={primaryColor} />
+                  <Text style={[styles.refreshButtonText, {color: primaryColor}]}>Refresh</Text>
+                </>
+              )}
+            </TouchableOpacity>
           </View>
 
-          <TouchableOpacity
-            style={[styles.sendInviteButton, {backgroundColor: primaryColor, marginBottom: spacing.lg}]}
-            onPress={loadContacts}
-            disabled={loadingContacts}>
-            {loadingContacts ? <ActivityIndicator color="#FFFFFF" size="small" /> : <Text style={styles.sendInviteButtonText}>Refresh Contacts</Text>}
-          </TouchableOpacity>
-
-          {contacts.map(contact => (
-            <View key={contact.id} style={[styles.resultCard, {backgroundColor: cardBackground}]}>
-              <View style={styles.resultInfo}>
-                <View style={[styles.avatar, {backgroundColor: primaryColor + '30'}]}>
-                  <Text style={[styles.avatarText, {color: primaryColor}]}>
-                    {(contact.name || '?').charAt(0).toUpperCase()}
-                  </Text>
-                </View>
-                <View style={styles.resultDetails}>
-                  <Text style={[styles.resultName, {color: textColor}]}>
-                    {contact.name || 'Unnamed Contact'}
-                  </Text>
-                  <Text style={[styles.resultEmail, {color: secondaryTextColor}]}>
-                    {contact.phone || contact.email || ''}
-                  </Text>
-                </View>
-              </View>
-              <TouchableOpacity
-                style={[styles.inviteButton, {backgroundColor: primaryColor}]}
-                onPress={() => handleInviteContact(contact)}
-                disabled={invitingContactId === contact.id}>
-                {invitingContactId === contact.id ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                ) : (
-                  <Text style={styles.inviteButtonText}>Invite</Text>
-                )}
-              </TouchableOpacity>
+          {loadingContacts && contacts.length === 0 ? (
+            <View style={[styles.centerContent, {paddingVertical: spacing.xxxl}]}>
+              <ActivityIndicator size="large" color={primaryColor} />
             </View>
-          ))}
+          ) : contacts.length === 0 ? (
+            <View style={styles.emptyContainer}>
+              <MaterialIcons name="contacts" size={48} color={secondaryTextColor} style={{opacity: 0.4, marginBottom: spacing.md}} />
+              <Text style={[styles.emptyText, {color: secondaryTextColor}]}>
+                No contacts found. Tap Refresh to load from your device.
+              </Text>
+            </View>
+          ) : (
+            contacts.map(contact => (
+              <View key={contact.id} style={[styles.contactCard, {backgroundColor: cardBackground}]}>
+                <View style={styles.contactInfo}>
+                  <View style={[styles.avatar, {backgroundColor: primaryColor + '25'}]}>
+                    <Text style={[styles.avatarText, {color: primaryColor}]}>
+                      {(contact.name || '?').charAt(0).toUpperCase()}
+                    </Text>
+                  </View>
+                  <View style={styles.contactDetails}>
+                    <Text style={[styles.contactName, {color: textColor}]}>
+                      {contact.name || 'Unnamed Contact'}
+                    </Text>
+                    <Text style={[styles.contactDetail, {color: secondaryTextColor}]} numberOfLines={1}>
+                      {contact.phone || contact.email || ''}
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  style={[styles.inviteButton, {backgroundColor: primaryColor}]}
+                  onPress={() => handleInviteContact(contact)}
+                  disabled={invitingContactId === contact.id}>
+                  {invitingContactId === contact.id ? (
+                    <ActivityIndicator color="#FFFFFF" size="small" />
+                  ) : (
+                    <Text style={styles.inviteButtonText}>Invite</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            ))
+          )}
         </ScrollView>
       )}
 
       {activeMainTab === 'invite' && (
         <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-          <View style={styles.pageHeader}>
-            <Text style={[styles.pageTitle, {color: textColor}]}>Invite</Text>
-          </View>
-
           <View style={[styles.card, {backgroundColor: cardBackground}]}>
             <Text style={[styles.cardTitle, {color: textColor}]}>Invite by Email</Text>
             <TextInput
-              style={[styles.emailInput, {color: textColor, borderColor: secondaryTextColor + '30'}]}
+              style={[styles.emailInput, {color: textColor, borderColor: borderColor}]}
               placeholder="Enter email address"
               placeholderTextColor={secondaryTextColor}
               value={email}
@@ -371,14 +416,18 @@ export function InviteFriendScreen() {
               style={[styles.sendInviteButton, {backgroundColor: primaryColor, marginTop: spacing.md}]}
               onPress={handleSendInvitation}
               disabled={sendingInvite || !email.trim()}>
-              {sendingInvite ? <ActivityIndicator color="#FFFFFF" size="small" /> : <Text style={styles.sendInviteButtonText}>Send Email Invite</Text>}
+              {sendingInvite ? (
+                <ActivityIndicator color="#FFFFFF" size="small" />
+              ) : (
+                <Text style={styles.sendInviteButtonText}>Send Email Invite</Text>
+              )}
             </TouchableOpacity>
           </View>
 
-          <View style={[styles.card, {backgroundColor: cardBackground, marginTop: spacing.lg}]}>
+          <View style={[styles.card, {backgroundColor: cardBackground}]}>
             <Text style={[styles.cardTitle, {color: textColor}]}>Add by Friend Code</Text>
             <TextInput
-              style={[styles.emailInput, {color: textColor, borderColor: secondaryTextColor + '30'}]}
+              style={[styles.emailInput, {color: textColor, borderColor: borderColor}]}
               placeholder="Enter friend code"
               placeholderTextColor={secondaryTextColor}
               value={friendCode}
@@ -389,7 +438,11 @@ export function InviteFriendScreen() {
               style={[styles.sendInviteButton, {backgroundColor: primaryColor, marginTop: spacing.md}]}
               onPress={handleAddByCode}
               disabled={invitingByCode || !friendCode.trim()}>
-              {invitingByCode ? <ActivityIndicator color="#FFFFFF" size="small" /> : <Text style={styles.sendInviteButtonText}>Send Request by Code</Text>}
+              {invitingByCode ? (
+                <ActivityIndicator color="#FFFFFF" size="small" />
+              ) : (
+                <Text style={styles.sendInviteButtonText}>Send Request by Code</Text>
+              )}
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -397,24 +450,32 @@ export function InviteFriendScreen() {
 
       {activeMainTab === 'pending' && (
         <View style={styles.pendingContainer}>
-          <View style={[styles.pendingTabs, {backgroundColor: tabBackground}]}>
+          <View style={[styles.pendingTabs, {borderBottomColor: borderColor}]}>
             <TouchableOpacity
               style={[
                 styles.pendingTab,
-                activePendingTab === 'received' && {borderBottomColor: primaryColor, borderBottomWidth: 2},
+                activePendingTab === 'received' && {borderBottomColor: primaryColor},
               ]}
               onPress={() => setActivePendingTab('received')}>
-              <Text style={[styles.pendingTabText, {color: activePendingTab === 'received' ? primaryColor : secondaryTextColor}]}>
+              <Text
+                style={[
+                  styles.pendingTabText,
+                  {color: activePendingTab === 'received' ? primaryColor : secondaryTextColor},
+                ]}>
                 Received
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[
                 styles.pendingTab,
-                activePendingTab === 'sent' && {borderBottomColor: primaryColor, borderBottomWidth: 2},
+                activePendingTab === 'sent' && {borderBottomColor: primaryColor},
               ]}
               onPress={() => setActivePendingTab('sent')}>
-              <Text style={[styles.pendingTabText, {color: activePendingTab === 'sent' ? primaryColor : secondaryTextColor}]}>
+              <Text
+                style={[
+                  styles.pendingTabText,
+                  {color: activePendingTab === 'sent' ? primaryColor : secondaryTextColor},
+                ]}>
                 Sent
               </Text>
             </TouchableOpacity>
@@ -428,11 +489,17 @@ export function InviteFriendScreen() {
               data={pendingRequests}
               renderItem={renderPendingRequest}
               keyExtractor={item => String(item.id)}
-              contentContainerStyle={pendingRequests.length === 0 ? [styles.pendingListContent, styles.emptyListContent] : styles.pendingListContent}
+              contentContainerStyle={
+                pendingRequests.length === 0
+                  ? [styles.pendingListContent, styles.emptyListContent]
+                  : styles.pendingListContent
+              }
               refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={primaryColor} />}
               ListEmptyComponent={
                 <View style={styles.emptyContainer}>
-                  <Text style={[styles.emptyText, {color: secondaryTextColor}]}>No {activePendingTab} requests</Text>
+                  <Text style={[styles.emptyText, {color: secondaryTextColor}]}>
+                    No {activePendingTab} requests
+                  </Text>
                 </View>
               }
             />
@@ -441,17 +508,11 @@ export function InviteFriendScreen() {
       )}
 
       <Modal visible={namePromptVisible} transparent animationType="fade" onRequestClose={() => setNamePromptVisible(false)}>
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: 'rgba(0,0,0,0.4)',
-            justifyContent: 'center',
-            paddingHorizontal: spacing.lg,
-          }}>
+        <View style={styles.promptOverlay}>
           <View style={[styles.card, {backgroundColor: cardBackground}]}>
             <Text style={[styles.cardTitle, {color: textColor}]}>Enter Invitee Name</Text>
             <TextInput
-              style={[styles.emailInput, {color: textColor, borderColor: secondaryTextColor + '30'}]}
+              style={[styles.emailInput, {color: textColor, borderColor: borderColor}]}
               placeholder="Invitee name"
               placeholderTextColor={secondaryTextColor}
               value={namePromptValue}

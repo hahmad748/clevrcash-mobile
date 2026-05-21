@@ -24,6 +24,13 @@ import {PaymentMethodModal} from '../../../components/modals/PaymentMethodModal'
 import type {FriendBalance, User} from '../../../types/api';
 import {styles} from './styles';
 import { showError, showSuccess } from '../../../utils/flashMessage';
+import {
+  fetchFriendBalanceSettled,
+  requestSettlementCelebrate,
+} from '../../../utils/settlementCelebration';
+
+/** Sentinel for invited / non-member contact in paid-by toggles (maps to user id 0 on API). */
+const CONTACT_PAYER_ID = 0;
 
 export function SettleUpFriendScreen() {
   const route = useRoute();
@@ -31,7 +38,20 @@ export function SettleUpFriendScreen() {
   const {colors} = useTheme();
   const {brand} = useBrand();
   const {user} = useAuth();
-  const {friendId, amount: prefillAmount} = (route.params as any) || {};
+  const {
+    friendId,
+    invitationId,
+    externalParticipantId,
+    amount: prefillAmount,
+  } = (route.params as {
+    friendId?: number;
+    invitationId?: number;
+    externalParticipantId?: number;
+    amount?: number;
+  }) || {};
+
+  const isContactSettle = Boolean(invitationId || externalParticipantId);
+  const contactPayerId = isContactSettle ? CONTACT_PAYER_ID : friendId;
 
   const primaryColor = brand?.primary_color || colors.primary;
   const defaultCurrency = user?.default_currency || 'USD';
@@ -82,33 +102,45 @@ export function SettleUpFriendScreen() {
   }, [defaultCurrency, prefillAmount]);
 
   const loadFriendData = useCallback(async () => {
+    if (!friendId && !invitationId && !externalParticipantId) {
+      showError('Error', 'Unable to load contact for settle up.');
+      navigation.goBack();
+      return;
+    }
     try {
       setLoading(true);
-      const balanceData = await apiClient.getFriendBalance(friendId);
-      setFriend(balanceData.friend);
+      let balanceData: FriendBalance;
+      if (externalParticipantId) {
+        balanceData = await apiClient.getExternalContactBalance(externalParticipantId);
+      } else if (invitationId) {
+        balanceData = await apiClient.getInvitedContactBalance(invitationId);
+      } else {
+        balanceData = await apiClient.getFriendBalance(friendId!);
+      }
+      setFriend(balanceData.friend ?? null);
       setBalance(balanceData);
 
-      // Pre-select users based on balance logic (only on initial load)
-      // Only set from/to if user hasn't manually selected them
+      const payerId = contactPayerId ?? friendId ?? CONTACT_PAYER_ID;
+
       if (!userHasSetFrom.current || !userHasSetTo.current) {
-        // balance > 0: Friend owes user (user is owed) → Friend pays user
-        // balance < 0: User owes friend (user owes) → User pays friend
         const balanceValue = balanceData.converted_balance ?? balanceData.balance ?? 0;
         if (balanceValue > 0) {
-          // Friend owes user → Friend pays user
-          if (!userHasSetFrom.current) setFromUserId(friendId);
+          if (!userHasSetFrom.current) setFromUserId(payerId);
           if (!userHasSetTo.current) setToUserId(user?.id || null);
         } else if (balanceValue < 0) {
-          // User owes friend → User pays friend
           if (!userHasSetFrom.current) setFromUserId(user?.id || null);
-          if (!userHasSetTo.current) setToUserId(friendId);
+          if (!userHasSetTo.current) setToUserId(payerId);
         }
       }
 
-      // Set currency from balance if available (only if user hasn't manually set it)
-      // This prevents overwriting user-entered currency when returning from picker
       if (balanceData.converted_currency && !userHasSetCurrency.current) {
         setCurrency(balanceData.converted_currency);
+      }
+      if (!userHasSetAmount.current && prefillAmount === undefined) {
+        const balanceValue = Math.abs(balanceData.converted_balance ?? balanceData.balance ?? 0);
+        if (balanceValue > 0) {
+          setAmount(String(balanceValue.toFixed(2)));
+        }
       }
     } catch (error) {
       console.error('Failed to load friend data:', error);
@@ -116,7 +148,7 @@ export function SettleUpFriendScreen() {
     } finally {
       setLoading(false);
     }
-  }, [friendId, user?.id]);
+  }, [friendId, invitationId, externalParticipantId, contactPayerId, user?.id, navigation, prefillAmount]);
 
   // Track if user has manually set currency/amount/from/to (to prevent overwriting)
   const userHasSetCurrency = React.useRef(false);
@@ -295,8 +327,9 @@ export function SettleUpFriendScreen() {
   };
 
   const getUserName = (userId: number | null): string => {
-    if (!userId) return 'Select';
+    if (userId === null || userId === undefined) return 'Select';
     if (userId === user?.id) return 'You';
+    if (isContactSettle && userId === CONTACT_PAYER_ID) return friend?.name || 'Contact';
     if (userId === friendId) return friend?.name || 'Friend';
     return 'Unknown';
   };
@@ -314,7 +347,7 @@ export function SettleUpFriendScreen() {
   };
 
   const handleSettle = async () => {
-    if (!fromUserId || !toUserId) {
+    if (fromUserId == null || toUserId == null) {
       showError('Error', 'Please select who paid and who received');
       return;
     }
@@ -329,12 +362,26 @@ export function SettleUpFriendScreen() {
 
     setSettling(true);
     try {
-      const payment = await apiClient.settleUpWithFriend(friendId, {
+      const settlePayload = {
         amount: parseFloat(amount),
         currency,
         method,
         notes: notes.trim() || undefined,
-      });
+        from_user_id: fromUserId,
+        to_user_id: toUserId,
+      };
+
+      let payment;
+      if (externalParticipantId) {
+        payment = await apiClient.settleUpWithExternalContact(
+          externalParticipantId,
+          settlePayload,
+        );
+      } else if (invitationId) {
+        payment = await apiClient.settleUpWithInvitedContact(invitationId, settlePayload);
+      } else {
+        payment = await apiClient.settleUpWithFriend(friendId!, settlePayload);
+      }
 
       // Upload receipt if available
       if (receiptUri && payment.id) {
@@ -381,6 +428,15 @@ export function SettleUpFriendScreen() {
         }
       }
 
+      const settled = await fetchFriendBalanceSettled({
+        friendId: friendId && friendId > 0 ? friendId : undefined,
+        invitationId,
+        externalParticipantId,
+      });
+      if (settled) {
+        requestSettlementCelebrate({scope: 'friend'});
+      }
+
       resetForm();
       navigation.goBack();
       showSuccess('Success', receiptUri ? 'Payment recorded with receipt successfully' : 'Payment recorded successfully');
@@ -425,12 +481,13 @@ export function SettleUpFriendScreen() {
                 userHasSetFrom.current = true;
                 userHasSetTo.current = true;
                 // Toggle between user and friend
+                const payerId = contactPayerId ?? friendId ?? CONTACT_PAYER_ID;
                 if (fromUserId === user?.id) {
-                  setFromUserId(friendId);
+                  setFromUserId(payerId);
                   setToUserId(user?.id);
                 } else {
                   setFromUserId(user?.id || null);
-                  setToUserId(friendId);
+                  setToUserId(payerId);
                 }
               }}>
               <Text style={[styles.paidByButtonText, {color: textColor}]}>{getUserName(fromUserId)}</Text>
@@ -442,13 +499,13 @@ export function SettleUpFriendScreen() {
               onPress={() => {
                 userHasSetFrom.current = true;
                 userHasSetTo.current = true;
-                // Toggle between user and friend
+                const payerId = contactPayerId ?? friendId ?? CONTACT_PAYER_ID;
                 if (toUserId === user?.id) {
-                  setToUserId(friendId);
+                  setToUserId(payerId);
                   setFromUserId(user?.id);
                 } else {
                   setToUserId(user?.id || null);
-                  setFromUserId(friendId);
+                  setFromUserId(payerId);
                 }
               }}>
               <Text style={[styles.paidByButtonText, {color: textColor}]}>{getUserName(toUserId)}</Text>

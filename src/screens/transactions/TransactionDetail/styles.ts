@@ -93,17 +93,30 @@ export const styles = StyleSheet.create({
   },
   // Payment Flow
   paymentFlow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     paddingTop: spacing.lg,
     borderTopWidth: 1,
     borderTopColor: 'rgba(0, 0, 0, 0.08)',
+    gap: spacing.sm,
+  },
+  paymentParticipantCard: {
+    backgroundColor: 'rgba(0, 0, 0, 0.03)',
+    borderRadius: 12,
+    padding: spacing.md,
+    gap: spacing.sm,
+  },
+  paymentParticipantRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
   },
   paymentParticipant: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+  },
+  paymentArrowRow: {
+    alignItems: 'center',
+    paddingVertical: spacing.xs,
   },
   paymentArrow: {
     paddingHorizontal: spacing.md,
@@ -273,6 +286,12 @@ export const styles = StyleSheet.create({
   },
   participantInfo: {
     flex: 1,
+    minWidth: 0,
+  },
+  participantSublabel: {
+    ...typography.captionSmall,
+    marginTop: 2,
+    ...androidTextProps,
   },
   participantEmail: {
     ...typography.captionSmall,

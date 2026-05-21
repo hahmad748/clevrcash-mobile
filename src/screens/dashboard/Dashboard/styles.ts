@@ -3,6 +3,10 @@ import {TOTAL_TAB_BAR_HEIGHT} from '../../../components/CustomTabBar/styles';
 import {typography, spacing, androidTextProps} from '../../../theme/typography';
 
 const {width} = Dimensions.get('window');
+const isCompact = width < 414;
+
+const avatarSize = isCompact ? 48 : 56;
+const profileCardPadding = isCompact ? spacing.md : spacing.lg;
 
 export const styles = StyleSheet.create({
   container: {
@@ -38,7 +42,7 @@ export const styles = StyleSheet.create({
   profileCard: {
     marginHorizontal: spacing.lg,
     borderRadius: 20,
-    padding: spacing.lg,
+    padding: profileCardPadding,
     shadowColor: '#000',
     shadowOffset: {
       width: 0,
@@ -50,61 +54,72 @@ export const styles = StyleSheet.create({
   },
   profileHeader: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
   },
   avatar: {
-    width: 70,
-    height: 70,
-    borderRadius: 35,
-    marginRight: spacing.md,
+    width: avatarSize,
+    height: avatarSize,
+    borderRadius: avatarSize / 2,
+    marginRight: isCompact ? spacing.sm : spacing.md,
   },
   avatarPlaceholder: {
-    width: 70,
-    height: 70,
-    borderRadius: 35,
+    width: avatarSize,
+    height: avatarSize,
+    borderRadius: avatarSize / 2,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: spacing.md,
+    marginRight: isCompact ? spacing.sm : spacing.md,
   },
   avatarText: {
-    ...typography.large,
-    fontWeight: 'bold',
+    ...typography.medium,
+    fontWeight: '700',
     color: '#FFFFFF',
+    ...androidTextProps,
   },
   profileInfo: {
     flex: 1,
-    minWidth: 0, // Allow flex shrinking
+    minWidth: 0,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginBottom: 2,
   },
   profileName: {
-    ...typography.h2,
+    flex: 1,
+    ...typography.body,
+    fontWeight: '600',
     color: '#1A1A1A',
-    marginBottom: spacing.xs,
+    ...androidTextProps,
   },
   profileEmail: {
-    ...typography.bodySmall,
+    ...typography.caption,
     color: '#666',
-    marginBottom: spacing.sm,
-    flexShrink: 1, // Allow wrapping but take full space first
-    flexWrap: 'wrap',
+    marginBottom: spacing.xs,
     ...androidTextProps,
   },
   followersRow: {
     flexDirection: 'row',
-    gap: spacing.md,
+    gap: spacing.sm,
+    flexWrap: 'wrap',
   },
   followersText: {
-    ...typography.bodySmall,
+    ...typography.caption,
     color: '#666',
+    ...androidTextProps,
   },
   addFriendButton: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    borderRadius: 20,
-    alignSelf: 'flex-start',
+    paddingHorizontal: isCompact ? spacing.sm : spacing.md,
+    paddingVertical: isCompact ? 4 : spacing.xs,
+    borderRadius: 16,
+    flexShrink: 0,
   },
   addFriendText: {
     color: '#FFFFFF',
-    ...typography.buttonSmall,
+    ...typography.caption,
+    fontWeight: '600',
+    ...androidTextProps,
   },
   friendCodeSection: {
     marginTop: spacing.md,
@@ -214,7 +229,7 @@ export const styles = StyleSheet.create({
   owedCard: {
     flex: 1,
     borderRadius: 16,
-    padding: spacing.lg,
+    padding: isCompact ? spacing.md : spacing.lg,
     shadowColor: '#000',
     shadowOffset: {
       width: 0,
@@ -227,16 +242,19 @@ export const styles = StyleSheet.create({
   owedHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: spacing.sm,
+    marginBottom: isCompact ? spacing.xs : spacing.sm,
     gap: spacing.xs,
   },
   owedLabel: {
-    ...typography.caption,
-    fontWeight: '500',
+    flex: 1,
+    ...typography.captionSmall,
+    fontWeight: '600',
+    ...androidTextProps,
   },
   owedAmount: {
-    ...typography.large,
+    ...typography.bodySmall,
     fontWeight: '700',
+    ...androidTextProps,
   },
   // Section Card
   sectionCard: {

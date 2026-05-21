@@ -15,7 +15,7 @@ export const styles = StyleSheet.create({
     paddingBottom: spacing.md,
   },
   heading: {
-    ...typography.h2,
+    ...typography.screenTitle,
     fontWeight: '700',
     ...androidTextProps,
   },
@@ -116,6 +116,7 @@ export const styles = StyleSheet.create({
   },
   transactionLeft: {
     flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'flex-start',
     marginRight: spacing.md,
@@ -130,27 +131,36 @@ export const styles = StyleSheet.create({
   },
   transactionInfo: {
     flex: 1,
+    minWidth: 0,
   },
   transactionTitle: {
     ...typography.body,
     fontWeight: '600',
     marginBottom: spacing.xs,
+    flexShrink: 1,
     ...androidTextProps,
   },
   paymentDescription: {
     marginBottom: spacing.xs,
+    minWidth: 0,
+    flexShrink: 1,
   },
   paymentFlow: {
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: (spacing.xs ?? 0) / 2,
+    minWidth: 0,
   },
   paymentFromTo: {
+    flex: 1,
+    minWidth: 0,
+    flexShrink: 1,
     ...typography.bodySmall,
     fontWeight: '500',
     ...androidTextProps,
   },
   paymentArrow: {
+    flexShrink: 0,
     marginHorizontal: spacing.xs ?? 0,
   },
   transactionMeta: {
@@ -164,21 +174,32 @@ export const styles = StyleSheet.create({
     ...typography.bodySmall,
     ...androidTextProps,
   },
+  transactionMetaClamp: {
+    flexShrink: 1,
+    minWidth: 0,
+    maxWidth: '100%',
+  },
   transactionFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     marginTop: spacing.xs,
+    minWidth: 0,
   },
   transactionPayer: {
+    flex: 1,
+    minWidth: 0,
+    flexShrink: 1,
     ...typography.bodySmall,
     ...androidTextProps,
   },
   transactionDate: {
+    flexShrink: 0,
     ...typography.bodySmall,
     ...androidTextProps,
   },
   transactionRight: {
+    flexShrink: 0,
     alignItems: 'flex-end',
   },
   transactionAmount: {

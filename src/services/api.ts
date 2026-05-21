@@ -1,11 +1,12 @@
 import {API_BASE_URL, getAPIBaseURL, API_TIMEOUT} from '../config/api';
 import {getToken, removeToken, setToken} from './storage';
 import type {ApiResponse} from '../types/api';
-import {navigationService} from './navigationService';
 import {authHandler} from './authHandler';
 
 interface RequestOptions extends RequestInit {
   timeout?: number;
+  /** When true, 401 clears session but does not reset navigation to Welcome */
+  skipAuthRedirect?: boolean;
 }
 
 class ApiService {
@@ -101,14 +102,14 @@ class ApiService {
       if (!response.ok) {
         // Handle 401 Unauthorized - User is not authenticated
         if (response.status === 401) {
-          // Clear token immediately
-          await removeToken();
-          
-          // Trigger logout handler (clears user state in AuthContext)
-          await authHandler.handleUnauthenticated();
-          
-          // Navigate to Welcome screen
-          navigationService.navigateToAuth();
+          const preserveSession =
+            authHandler.isLoginInProgress() || options.skipAuthRedirect === true;
+
+          if (!preserveSession) {
+            await removeToken();
+            await authHandler.handleUnauthenticated();
+            // AppNavigator swaps to the guest Auth stack (Login) when isAuthenticated becomes false
+          }
           
           // Try to get error message from response
           const error = await response.json().catch(() => ({

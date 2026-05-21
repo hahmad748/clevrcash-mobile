@@ -71,11 +71,18 @@ class ApiClient {
     avatar?: string;
     provider_data?: any;
   }): Promise<{user: User; token: string}> {
-    const response = await apiService.post<ApiResponse<{user: User; token: string}>>(
-      '/social-login',
-      data,
-    );
-    return response.data;
+    const response = await apiService.post<
+      ApiResponse<
+        {user: User; token: string; requires_2fa?: boolean} | {requires_2fa: boolean; message: string}
+      >
+    >('/social-login', data, {skipAuthRedirect: true});
+    const payload = response.data;
+
+    if ('requires_2fa' in payload && payload.requires_2fa) {
+      throw new Error('2FA_REQUIRED');
+    }
+
+    return payload as {user: User; token: string};
   }
 
   async verify2FALogin(data: {
@@ -144,8 +151,10 @@ class ApiClient {
     return response.data;
   }
 
-  async getBrand(): Promise<Brand> {
-    const response = await apiService.get<ApiResponse<Brand>>('/user/brand');
+  async getBrand(options?: {skipAuthRedirect?: boolean}): Promise<Brand> {
+    const response = await apiService.get<ApiResponse<Brand>>('/user/brand', {
+      skipAuthRedirect: options?.skipAuthRedirect,
+    });
     return response.data;
   }
 
@@ -347,6 +356,76 @@ class ApiClient {
     return response.data;
   }
 
+  async getInvitedContactBalance(invitationId: number): Promise<FriendBalance> {
+    const response = await apiService.get<ApiResponse<FriendBalance>>(
+      `/friends/invited/${invitationId}/balance`,
+    );
+    return response.data;
+  }
+
+  async getInvitedContactTransactions(
+    invitationId: number,
+    filters?: TransactionFilters,
+  ): Promise<PaginatedResponse<Transaction>> {
+    const query = new URLSearchParams();
+    if (filters) {
+      Object.entries(filters).forEach(([key, value]) => {
+        if (value !== undefined) {
+          query.append(key, String(value));
+        }
+      });
+    }
+    const queryString = query.toString();
+    const response = await apiService.get<ApiResponse<PaginatedResponse<Transaction>>>(
+      `/friends/invited/${invitationId}/transactions${queryString ? `?${queryString}` : ''}`,
+    );
+    return response.data;
+  }
+
+  async getInvitedContactSharedGroups(invitationId: number): Promise<Group[]> {
+    const response = await apiService.get<ApiResponse<Group[]>>(
+      `/friends/invited/${invitationId}/shared-groups`,
+    );
+    return response.data;
+  }
+
+  async getExternalContact(externalParticipantId: number): Promise<User> {
+    const response = await apiService.get<ApiResponse<User>>(
+      `/friends/external/${externalParticipantId}`,
+    );
+    return response.data;
+  }
+
+  async getExternalContactBalance(externalParticipantId: number): Promise<FriendBalance> {
+    const response = await apiService.get<ApiResponse<FriendBalance>>(
+      `/friends/external/${externalParticipantId}/balance`,
+    );
+    return response.data;
+  }
+
+  async getExternalContactTransactions(
+    externalParticipantId: number,
+    filters?: TransactionFilters,
+  ): Promise<PaginatedResponse<Transaction>> {
+    const query = new URLSearchParams();
+    if (filters) {
+      Object.entries(filters).forEach(([key, value]) => {
+        if (value !== undefined) {
+          query.append(key, String(value));
+        }
+      });
+    }
+    const queryString = query.toString();
+    const response = await apiService.get<ApiResponse<PaginatedResponse<Transaction>>>(
+      `/friends/external/${externalParticipantId}/transactions${queryString ? `?${queryString}` : ''}`,
+    );
+    return response.data;
+  }
+
+  async getExternalContactSharedGroups(_externalParticipantId: number): Promise<Group[]> {
+    return [];
+  }
+
   async remindInvitedContact(invitationId: number): Promise<{suggested_message: string; phone?: string}> {
     const response = await apiService.post<ApiResponse<{suggested_message: string; phone?: string}>>(
       `/friends/invited/${invitationId}/remind`,
@@ -409,10 +488,48 @@ class ApiClient {
       currency: string;
       method: string;
       notes?: string;
+      from_user_id?: number;
+      to_user_id?: number;
     },
   ): Promise<Payment> {
     const response = await apiService.post<ApiResponse<Payment>>(
       `/friends/${friendId}/settle`,
+      data,
+    );
+    return response.data;
+  }
+
+  async settleUpWithInvitedContact(
+    invitationId: number,
+    data: {
+      amount: number;
+      currency: string;
+      method: string;
+      notes?: string;
+      from_user_id: number;
+      to_user_id: number;
+    },
+  ): Promise<Payment> {
+    const response = await apiService.post<ApiResponse<Payment>>(
+      `/friends/invited/${invitationId}/settle`,
+      data,
+    );
+    return response.data;
+  }
+
+  async settleUpWithExternalContact(
+    externalParticipantId: number,
+    data: {
+      amount: number;
+      currency: string;
+      method: string;
+      notes?: string;
+      from_user_id: number;
+      to_user_id: number;
+    },
+  ): Promise<Payment> {
+    const response = await apiService.post<ApiResponse<Payment>>(
+      `/friends/external/${externalParticipantId}/settle`,
       data,
     );
     return response.data;

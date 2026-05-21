@@ -37,7 +37,7 @@ export function useDeepLinking() {
         } else {
           // Store for after login
           await setPendingDeepLink(url);
-          navigation.navigate('Auth' as never);
+          navigation.navigate('Login' as never);
         }
       } else if (path.includes('/group/') || path.includes('/g/')) {
         const groupId = path.split('/').pop();
@@ -48,7 +48,7 @@ export function useDeepLinking() {
           } as never);
         } else {
           await setPendingDeepLink(url);
-          navigation.navigate('Auth' as never);
+          navigation.navigate('Login' as never);
         }
       } else if (path.includes('/expense/') || path.includes('/e/')) {
         const expenseId = path.split('/').pop();
@@ -56,7 +56,7 @@ export function useDeepLinking() {
           navigation.navigate('ExpenseDetail' as never, {expenseId} as never);
         } else {
           await setPendingDeepLink(url);
-          navigation.navigate('Auth' as never);
+          navigation.navigate('Login' as never);
         }
       } else if (path.includes('/settle/')) {
         const id = path.split('/settle/')[1];
@@ -68,7 +68,7 @@ export function useDeepLinking() {
           } as never);
         } else {
           await setPendingDeepLink(url);
-          navigation.navigate('Auth' as never);
+          navigation.navigate('Login' as never);
         }
       } else if (path.includes('/notification/')) {
         const notificationId = path.split('/notification/')[1];
@@ -77,7 +77,7 @@ export function useDeepLinking() {
           // TODO: Navigate to specific notification
         } else {
           await setPendingDeepLink(url);
-          navigation.navigate('Auth' as never);
+          navigation.navigate('Login' as never);
         }
       }
     };

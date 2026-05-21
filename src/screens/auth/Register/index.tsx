@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
-  Alert,
   ActivityIndicator,
   ImageBackground,
   Image,
@@ -23,7 +22,9 @@ import {showError, showSuccess} from '../../../utils/flashMessage';
 import {styles as baseStyles} from './styles';
 import {StyleSheet} from 'react-native';
 import { apiClient } from '../../../services/apiClient';
-import { socialLoginService } from '../../../services/socialLogin';
+import {socialLoginService} from '../../../services/socialLogin';
+import {AuthProcessingOverlay} from '../../../components/auth/AuthProcessingOverlay';
+import {authHandler} from '../../../services/authHandler';
 
 export function RegisterScreen() {
   const navigation = useNavigation();
@@ -86,7 +87,25 @@ export function RegisterScreen() {
     }
   };
 
+  const isAuthBusy = loading || socialLoading !== null;
+
+  const getProcessingMessage = () => {
+    if (socialLoading === 'google') {
+      return 'Signing in with Google...';
+    }
+    if (socialLoading === 'apple') {
+      return 'Signing in with Apple...';
+    }
+    if (loading) {
+      return 'Creating your account...';
+    }
+    return 'Please wait...';
+  };
+
   const handleRegister = async () => {
+    if (isAuthBusy) {
+      return;
+    }
     if (!name.trim() || !email.trim() || !password.trim() || !passwordConfirmation.trim()) {
       showError('Error', 'Please fill in all fields');
       return;
@@ -103,6 +122,7 @@ export function RegisterScreen() {
     }
 
     setLoading(true);
+    authHandler.setLoginInProgress(true);
     try {
       await register({
         name: name.trim(),
@@ -112,44 +132,56 @@ export function RegisterScreen() {
         default_currency: 'USD',
         language: 'en',
       });
-      // Reload brand after successful registration
-      await loadBrand();
+      try {
+        await loadBrand({silent: true});
+      } catch {
+        // Brand refresh is best-effort after registration
+      }
     } catch (error: any) {
       showError('Registration Failed', error.message || 'Failed to create account');
     } finally {
+      authHandler.setLoginInProgress(false);
       setLoading(false);
     }
   };
 
-  const handleGoogleLogin = async () => {
-    setSocialLoading('google');
+  const completeSocialSignIn = async (
+    provider: 'google' | 'apple',
+    signIn: () => Promise<Awaited<ReturnType<typeof socialLoginService.signInWithGoogle>>>,
+  ) => {
+    if (isAuthBusy) {
+      return;
+    }
+
+    setSocialLoading(provider);
+    authHandler.setLoginInProgress(true);
+
     try {
-      const result = await socialLoginService.signInWithGoogle();
-      if (result) {
-        await socialLogin(result);
-        await loadBrand();
+      const result = await signIn();
+      if (!result) {
+        return;
+      }
+
+      await socialLogin(result);
+      try {
+        await loadBrand({silent: true});
+      } catch {
+        // Brand refresh is best-effort after sign-in
       }
     } catch (error: any) {
-      showError('Google Sign-In Failed', error.message || 'Unable to sign in with Google');
+      const label = provider === 'google' ? 'Google' : 'Apple';
+      showError(`${label} Sign-In Failed`, error.message || `Unable to sign in with ${label}`);
     } finally {
+      authHandler.setLoginInProgress(false);
       setSocialLoading(null);
     }
   };
 
-  const handleAppleLogin = async () => {
-    setSocialLoading('apple');
-    try {
-      const result = await socialLoginService.signInWithApple();
-      if (result) {
-        await socialLogin(result);
-        await loadBrand();
-      }
-    } catch (error: any) {
-      showError('Apple Sign-In Failed', error.message || 'Unable to sign in with Apple');
-    } finally {
-      setSocialLoading(null);
-    }
-  };
+  const handleGoogleLogin = () =>
+    completeSocialSignIn('google', () => socialLoginService.signInWithGoogle());
+
+  const handleAppleLogin = () =>
+    completeSocialSignIn('apple', () => socialLoginService.signInWithApple());
 
   // Try to load background image, fallback to solid color
   let backgroundSource;
@@ -165,6 +197,7 @@ export function RegisterScreen() {
 
   return (
     <View style={baseStyles.container}>
+      <AuthProcessingOverlay visible={isAuthBusy} message={getProcessingMessage()} />
       <StatusBar barStyle="light-content" />
       {/* Background Image with Overlay */}
       {backgroundSource ? (
@@ -186,7 +219,8 @@ export function RegisterScreen() {
         <ScrollView
           contentContainerStyle={baseStyles.scrollContent}
           keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}>
+          showsVerticalScrollIndicator={false}
+          scrollEnabled={!isAuthBusy}>
           {/* Logo Section */}
           <View style={baseStyles.logoSection}>
             {brand?.logo_url ? (
@@ -220,6 +254,7 @@ export function RegisterScreen() {
                   value={name}
                   onChangeText={setName}
                   autoCapitalize="words"
+                  editable={!isAuthBusy}
                 />
               </View>
 
@@ -239,6 +274,7 @@ export function RegisterScreen() {
                   autoCapitalize="none"
                   autoCorrect={false}
                   autoComplete="email"
+                  editable={!isAuthBusy}
                 />
               </View>
 
@@ -258,10 +294,12 @@ export function RegisterScreen() {
                     secureTextEntry={!showPassword}
                     autoCapitalize="none"
                     autoComplete="password"
+                    editable={!isAuthBusy}
                   />
                   <TouchableOpacity
                     onPress={() => setShowPassword(!showPassword)}
-                    style={baseStyles.eyeButton}>
+                    style={baseStyles.eyeButton}
+                    disabled={isAuthBusy}>
                     <MaterialIcons
                       name={showPassword ? 'visibility' : 'visibility-off'}
                       size={22}
@@ -287,10 +325,12 @@ export function RegisterScreen() {
                     secureTextEntry={!showPasswordConfirmation}
                     autoCapitalize="none"
                     autoComplete="password"
+                    editable={!isAuthBusy}
                   />
                   <TouchableOpacity
                     onPress={() => setShowPasswordConfirmation(!showPasswordConfirmation)}
-                    style={baseStyles.eyeButton}>
+                    style={baseStyles.eyeButton}
+                    disabled={isAuthBusy}>
                     <MaterialIcons
                       name={showPasswordConfirmation ? 'visibility' : 'visibility-off'}
                       size={22}
@@ -304,7 +344,7 @@ export function RegisterScreen() {
               <TouchableOpacity
                 style={[baseStyles.primaryButton, {backgroundColor: primaryColor}]}
                 onPress={handleRegister}
-                disabled={loading}
+                disabled={isAuthBusy}
                 activeOpacity={0.8}>
                 {loading ? (
                   <ActivityIndicator color="#FFFFFF" />
@@ -335,41 +375,23 @@ export function RegisterScreen() {
                     <View style={baseStyles.socialButtonsContainer}>
                       {hasGoogle && (
                         <TouchableOpacity
-                          style={[
-                            ...buttonStyle,
-                            socialLoading === 'google' && {opacity: 0.6},
-                          ]}
+                          style={buttonStyle}
                           onPress={handleGoogleLogin}
-                          disabled={socialLoading !== null}
+                          disabled={isAuthBusy}
                           activeOpacity={0.8}>
-                          {socialLoading === 'google' ? (
-                            <ActivityIndicator size="small" color="#333333" />
-                          ) : (
-                            <>
-                              <MaterialIcons name="mail" size={20} color="#000000" />
-                              <Text style={baseStyles.socialButtonText}>Google</Text>
-                            </>
-                          )}
+                          <MaterialIcons name="mail" size={20} color="#000000" />
+                          <Text style={baseStyles.socialButtonText}>Google</Text>
                         </TouchableOpacity>
                       )}
 
                       {hasApple && (
                         <TouchableOpacity
-                          style={[
-                            ...buttonStyle,
-                            socialLoading === 'apple' && {opacity: 0.6},
-                          ]}
+                          style={buttonStyle}
                           onPress={handleAppleLogin}
-                          disabled={socialLoading !== null}
+                          disabled={isAuthBusy}
                           activeOpacity={0.8}>
-                          {socialLoading === 'apple' ? (
-                            <ActivityIndicator size="small" color="#333333" />
-                          ) : (
-                            <>
-                              <MaterialIcons name="apple" size={20} color="#000000" />
-                              <Text style={baseStyles.socialButtonText}>Apple</Text>
-                            </>
-                          )}
+                          <MaterialIcons name="apple" size={20} color="#000000" />
+                          <Text style={baseStyles.socialButtonText}>Apple</Text>
                         </TouchableOpacity>
                       )}
                     </View>
@@ -380,7 +402,9 @@ export function RegisterScreen() {
               {/* Sign In Link */}
               <View style={baseStyles.signInContainer}>
                 <Text style={baseStyles.signInText}>Already have an account? </Text>
-                <TouchableOpacity onPress={() => navigation.navigate('Login' as never)}>
+                <TouchableOpacity
+                  onPress={() => navigation.navigate('Login' as never)}
+                  disabled={isAuthBusy}>
                   <Text style={[baseStyles.signInLink, {color: primaryColor}]}>Sign In</Text>
                 </TouchableOpacity>
               </View>

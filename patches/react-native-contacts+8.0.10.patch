@@ -1,0 +1,16 @@
+diff --git a/node_modules/react-native-contacts/ios/RCTContacts/RCTContacts.mm b/node_modules/react-native-contacts/ios/RCTContacts/RCTContacts.mm
+index e78ecd0..abe68a5 100644
+--- a/node_modules/react-native-contacts/ios/RCTContacts/RCTContacts.mm
++++ b/node_modules/react-native-contacts/ios/RCTContacts/RCTContacts.mm
+@@ -1665,8 +1665,10 @@ - (void)checkPermission:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseReject
+     } else if (authStatus == CNAuthorizationStatusAuthorized) {
+         resolve(@"authorized");
+     } else if (@available(iOS 18, *)) {
+-        if (authStatus == CNAuthorizationStatusRestricted) {
++        if (authStatus == CNAuthorizationStatusLimited) {
+             resolve(@"limited");
++        } else {
++            resolve(@"undefined");
+         }
+     } else {
+         resolve(@"undefined");

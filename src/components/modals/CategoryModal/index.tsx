@@ -54,9 +54,20 @@ export function CategoryModal({
         <View style={[styles.modalContent, {backgroundColor: cardBackground}]}>
           <View style={styles.modalHeader}>
             <Text style={[styles.modalTitle, {color: textColor}]}>Select Category</Text>
-            <TouchableOpacity onPress={onClose}>
-              <MaterialIcons name="close" size={24} color={textColor} />
-            </TouchableOpacity>
+            <View style={{flexDirection: 'row', alignItems: 'center', gap: 16}}>
+              {selectedCategoryId ? (
+                <TouchableOpacity
+                  onPress={() => {
+                    onSelect(undefined);
+                    onClose();
+                  }}>
+                  <Text style={[styles.clearText, {color: primaryColor}]}>Clear</Text>
+                </TouchableOpacity>
+              ) : null}
+              <TouchableOpacity onPress={onClose}>
+                <MaterialIcons name="close" size={24} color={textColor} />
+              </TouchableOpacity>
+            </View>
           </View>
           {loading ? (
             <View style={styles.loadingContainer}>
@@ -64,15 +75,6 @@ export function CategoryModal({
             </View>
           ) : (
             <ScrollView style={styles.modalScroll}>
-              <TouchableOpacity
-                style={[styles.modalOption, !selectedCategoryId && {backgroundColor: primaryColor + '20'}]}
-                onPress={() => {
-                  onSelect(undefined);
-                  onClose();
-                }}>
-                <Text style={[styles.modalOptionText, {color: textColor}]}>None</Text>
-                {!selectedCategoryId && <MaterialIcons name="check" size={20} color={primaryColor} />}
-              </TouchableOpacity>
               {categories.map(cat => {
                 const isSelected = selectedCategoryId === cat.id;
                 return (

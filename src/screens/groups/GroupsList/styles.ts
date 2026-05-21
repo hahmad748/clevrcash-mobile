@@ -17,7 +17,7 @@ export const styles = StyleSheet.create({
     paddingBottom: spacing.lg,
   },
   heading: {
-    ...typography.h2,
+    ...typography.screenTitle,
     ...androidTextProps,
   },
   searchContainer: {

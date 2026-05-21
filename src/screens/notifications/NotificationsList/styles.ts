@@ -18,7 +18,7 @@ export const styles = StyleSheet.create({
     paddingBottom: spacing.md,
   },
   heading: {
-    ...typography.h2,
+    ...typography.screenTitle,
     fontWeight: '700',
     ...androidTextProps,
   },

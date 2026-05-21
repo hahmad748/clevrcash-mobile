@@ -25,6 +25,10 @@ import {FromToModal} from '../../../components/modals/FromToModal';
 import type {Group, Balance, User} from '../../../types/api';
 import {styles} from './styles';
 import { showError, showSuccess } from '../../../utils/flashMessage';
+import {
+  fetchGroupBalanceSettled,
+  requestSettlementCelebrate,
+} from '../../../utils/settlementCelebration';
 
 export function SettleUpGroupScreen() {
   const route = useRoute();
@@ -415,7 +419,10 @@ export function SettleUpGroupScreen() {
         }
       }
 
-      // resetForm();
+      if (groupId && (await fetchGroupBalanceSettled(groupId))) {
+        requestSettlementCelebrate({scope: 'group', groupId});
+      }
+
       navigation.goBack();
       showSuccess('Success', receiptUri ? 'Payment recorded with receipt successfully' : 'Payment recorded successfully');
     } catch (error: any) {

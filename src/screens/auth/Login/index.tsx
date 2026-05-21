@@ -21,7 +21,9 @@ import {socialLoginService} from '../../../services/socialLogin';
 import {apiClient} from '../../../services/apiClient';
 import {styles as baseStyles} from './styles';
 import {StyleSheet} from 'react-native';
-import { showError } from '../../../utils/flashMessage';
+import {showError} from '../../../utils/flashMessage';
+import {AuthProcessingOverlay} from '../../../components/auth/AuthProcessingOverlay';
+import {authHandler} from '../../../services/authHandler';
 
 export function LoginScreen() {
   const navigation = useNavigation();
@@ -80,7 +82,25 @@ export function LoginScreen() {
     }
   };
 
+  const isAuthBusy = loading || socialLoading !== null;
+
+  const getProcessingMessage = () => {
+    if (socialLoading === 'google') {
+      return 'Signing in with Google...';
+    }
+    if (socialLoading === 'apple') {
+      return 'Signing in with Apple...';
+    }
+    if (loading) {
+      return 'Signing in...';
+    }
+    return 'Please wait...';
+  };
+
   const handleLogin = async () => {
+    if (isAuthBusy) {
+      return;
+    }
     if (!email.trim() || !password.trim()) {
       showError('Error', 'Please enter both email and password');
       return;
@@ -91,10 +111,17 @@ export function LoginScreen() {
       const loginEmail = email.trim();
       const loginPassword = password.trim();
       
-      await login(loginEmail, loginPassword);
-      // Reload brand after successful login
-      await loadBrand();
-      // Login successful, navigation handled by AuthContext
+      authHandler.setLoginInProgress(true);
+      try {
+        await login(loginEmail, loginPassword);
+        try {
+          await loadBrand({silent: true});
+        } catch {
+          // Brand refresh is best-effort after sign-in
+        }
+      } finally {
+        authHandler.setLoginInProgress(false);
+      }
     } catch (error: any) {
       // Check if 2FA is required
       if (error.message === '2FA_REQUIRED' || error.message?.includes('2FA') || error.message?.includes('two factor')) {
@@ -111,61 +138,52 @@ export function LoginScreen() {
     }
   };
 
-  const handleGoogleLogin = async () => {
-    setSocialLoading('google');
+  const completeSocialSignIn = async (
+    provider: 'google' | 'apple',
+    signIn: () => Promise<Awaited<ReturnType<typeof socialLoginService.signInWithGoogle>>>,
+  ) => {
+    if (isAuthBusy) {
+      return;
+    }
+
+    setSocialLoading(provider);
+    authHandler.setLoginInProgress(true);
+
     try {
-      const result = await socialLoginService.signInWithGoogle();
-      if (result) {
-        await socialLogin(result);
-        await loadBrand();
-        // Navigate to Main after successful login
-        // Use a small delay to ensure navigation state is updated
-        setTimeout(() => {
-          try {
-            navigation.reset({
-              index: 0,
-              routes: [{name: 'Main' as never}],
-            });
-          } catch (navError) {
-            console.error('Navigation error after Google login:', navError);
-            // Fallback: navigation will happen automatically via AppNavigator re-render
-          }
-        }, 100);
+      const result = await signIn();
+      if (!result) {
+        return;
+      }
+
+      await socialLogin(result);
+      try {
+        await loadBrand({silent: true});
+      } catch (error) {
+        if (__DEV__) {
+          console.warn('[Login] Brand refresh after sign-in failed:', error);
+        }
       }
     } catch (error: any) {
-      showError('Google Sign-In Failed', error.message || 'Unable to sign in with Google');
+      if (error?.message === '2FA_REQUIRED') {
+        showError(
+          'Two-factor authentication',
+          'This account requires 2FA. Please sign in with email and password.',
+        );
+      } else {
+        const label = provider === 'google' ? 'Google' : 'Apple';
+        showError(`${label} Sign-In Failed`, error.message || `Unable to sign in with ${label}`);
+      }
     } finally {
+      authHandler.setLoginInProgress(false);
       setSocialLoading(null);
     }
   };
 
-  const handleAppleLogin = async () => {
-    setSocialLoading('apple');
-    try {
-      const result = await socialLoginService.signInWithApple();
-      if (result) {
-        await socialLogin(result);
-        await loadBrand();
-        // Navigate to Main after successful login
-        // Use a small delay to ensure navigation state is updated
-        setTimeout(() => {
-          try {
-            navigation.reset({
-              index: 0,
-              routes: [{name: 'Main' as never}],
-            });
-          } catch (navError) {
-            console.error('Navigation error after Apple login:', navError);
-            // Fallback: navigation will happen automatically via AppNavigator re-render
-          }
-        }, 100);
-      }
-    } catch (error: any) {
-      showError('Apple Sign-In Failed', error.message || 'Unable to sign in with Apple');
-    } finally {
-      setSocialLoading(null);
-    }
-  };
+  const handleGoogleLogin = () =>
+    completeSocialSignIn('google', () => socialLoginService.signInWithGoogle());
+
+  const handleAppleLogin = () =>
+    completeSocialSignIn('apple', () => socialLoginService.signInWithApple());
 
   // Try to load background image, fallback to solid color
   let backgroundSource;
@@ -181,6 +199,7 @@ export function LoginScreen() {
 
   return (
     <View style={baseStyles.container}>
+      <AuthProcessingOverlay visible={isAuthBusy} message={getProcessingMessage()} />
       <StatusBar barStyle="light-content" />
       {/* Background Image with Overlay */}
       {backgroundSource ? (
@@ -202,7 +221,8 @@ export function LoginScreen() {
         <ScrollView
           contentContainerStyle={baseStyles.scrollContent}
           keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}>
+          showsVerticalScrollIndicator={false}
+          scrollEnabled={!isAuthBusy}>
           {/* Logo Section */}
           <View style={baseStyles.logoSection}>
             {brand?.logo_url ? (
@@ -240,6 +260,7 @@ export function LoginScreen() {
                   autoCapitalize="none"
                   autoCorrect={false}
                   autoComplete="email"
+                  editable={!isAuthBusy}
                 />
               </View>
 
@@ -259,10 +280,12 @@ export function LoginScreen() {
                     secureTextEntry={!showPassword}
                     autoCapitalize="none"
                     autoComplete="password"
+                    editable={!isAuthBusy}
                   />
                   <TouchableOpacity
                     onPress={() => setShowPassword(!showPassword)}
-                    style={baseStyles.eyeButton}>
+                    style={baseStyles.eyeButton}
+                    disabled={isAuthBusy}>
                     <MaterialIcons
                       name={showPassword ? 'visibility' : 'visibility-off'}
                       size={22}
@@ -275,7 +298,8 @@ export function LoginScreen() {
               {/* Forgot Password */}
               <TouchableOpacity
                 onPress={() => navigation.navigate('ForgotPassword' as never)}
-                style={baseStyles.forgotPassword}>
+                style={baseStyles.forgotPassword}
+                disabled={isAuthBusy}>
                 <Text style={[baseStyles.forgotPasswordText, {color: primaryColor}]}>Forgot Password?</Text>
               </TouchableOpacity>
 
@@ -283,7 +307,7 @@ export function LoginScreen() {
               <TouchableOpacity
                 style={[baseStyles.primaryButton, {backgroundColor: primaryColor}]}
                 onPress={handleLogin}
-                disabled={loading}
+                disabled={isAuthBusy}
                 activeOpacity={0.8}>
                 {loading ? (
                   <ActivityIndicator color="#FFFFFF" />
@@ -317,13 +341,9 @@ export function LoginScreen() {
                       <TouchableOpacity
                         style={buttonStyle}
                         onPress={handleGoogleLogin}
-                        disabled={socialLoading !== null}
+                        disabled={isAuthBusy}
                         activeOpacity={0.8}>
-                        {socialLoading === 'google' ? (
-                          <ActivityIndicator color="#000000" size="small" />
-                        ) : (
-                          <MaterialIcons name="mail" size={20} color="#000000" />
-                        )}
+                        <MaterialIcons name="mail" size={20} color="#000000" />
                         <Text style={baseStyles.socialButtonText}>Google</Text>
                       </TouchableOpacity>
                     )}
@@ -332,13 +352,9 @@ export function LoginScreen() {
                       <TouchableOpacity
                         style={buttonStyle}
                         onPress={handleAppleLogin}
-                        disabled={socialLoading !== null}
+                        disabled={isAuthBusy}
                         activeOpacity={0.8}>
-                        {socialLoading === 'apple' ? (
-                          <ActivityIndicator color="#000000" size="small" />
-                        ) : (
-                          <MaterialIcons name="apple" size={20} color="#000000" />
-                        )}
+                        <MaterialIcons name="apple" size={20} color="#000000" />
                         <Text style={baseStyles.socialButtonText}>Apple</Text>
                       </TouchableOpacity>
                     )}
@@ -349,7 +365,9 @@ export function LoginScreen() {
               {/* Sign Up Link */}
               <View style={baseStyles.signUpContainer}>
                 <Text style={baseStyles.signUpText}>Don't have an account? </Text>
-                <TouchableOpacity onPress={() => navigation.navigate('Register' as never)}>
+                <TouchableOpacity
+                  onPress={() => navigation.navigate('Register' as never)}
+                  disabled={isAuthBusy}>
                   <Text style={[baseStyles.signUpLink, {color: primaryColor}]}>Sign Up</Text>
                 </TouchableOpacity>
               </View>

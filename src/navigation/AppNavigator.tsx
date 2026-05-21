@@ -1,4 +1,4 @@
-import React, {useEffect} from 'react';
+import React from 'react';
 import {NavigationContainer, Linking, NavigationContainerRef} from '@react-navigation/native';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
@@ -83,14 +83,34 @@ function CustomDetailHeader() {
   );
 }
 
-
-
-function AuthNavigator() {
+function InviteFriendHeader() {
   const {colors} = useTheme();
   const {brand} = useBrand();
+  const primaryColor = brand?.primary_color || colors.primary;
+
+  return (
+    <CustomHeader
+      title="Contacts"
+      showBack={true}
+      showDrawer={false}
+      showNotifications={false}
+      backgroundColor={primaryColor}
+    />
+  );
+}
+
+
+
+function AuthNavigator({
+  initialRouteName = 'Welcome',
+}: {
+  initialRouteName?: keyof AuthStackParamList;
+}) {
+  const {colors} = useTheme();
 
   return (
     <AuthStack.Navigator
+      initialRouteName={initialRouteName}
       screenOptions={{
         headerShown: false,
         contentStyle: {backgroundColor: colors.background},
@@ -370,49 +390,17 @@ function DrawerNavigator() {
 }
 
 
-export default function AppNavigator() {
-  const {isAuthenticated, loading} = useAuth();
-  const {loading: brandLoading} = useBrand();
-  const navigationRef = React.useRef<NavigationContainerRef<any>>(null);
-  
-  // Set navigation ref in navigation service for global access
-  useEffect(() => {
-    if (navigationRef.current) {
-      navigationService.setNavigationRef(navigationRef.current);
-    }
-  }, []);
-  
-  // Component to handle deep linking inside NavigationContainer
-  function DeepLinkHandler() {
-    useDeepLinking();
-    return null;
-  }
-
-  if (loading || brandLoading) {
-    return (
-      <NavigationContainer ref={navigationRef}>
-        <DeepLinkHandler />
-        <RootStack.Navigator screenOptions={{headerShown: false}} >
-          <RootStack.Screen name="Splash" component={SplashScreen} />
-        </RootStack.Navigator>
-      </NavigationContainer>
-    );
-  }
-
+/** Main app stack — only mounted when the user is signed in */
+function AuthenticatedRootNavigator() {
   return (
-    <NavigationContainer ref={navigationRef}>
-      <DeepLinkHandler />
-      <RootStack.Navigator screenOptions={{headerShown: false}}>
-        <RootStack.Screen name="Splash" component={SplashScreen} />
-        {!isAuthenticated ? (
-          <RootStack.Screen name="Auth" component={AuthNavigator} />
-        ) : (
-          <>
-            <RootStack.Screen
-              name="Main"
-              component={DrawerNavigator}
-              options={{headerShown: false}}
-            />
+    <RootStack.Navigator
+      initialRouteName="Main"
+      screenOptions={{headerShown: false}}>
+      <RootStack.Screen
+        name="Main"
+        component={DrawerNavigator}
+        options={{headerShown: false}}
+      />
             {/* GroupDetail and FriendDetail are now in nested stacks within MainTabNavigator */}
             {/* CreateExpense is now in ExpensesStack within MainTabNavigator */}
             <RootStack.Screen
@@ -443,7 +431,7 @@ export default function AppNavigator() {
               name="InviteFriend"
               component={InviteFriendScreen}
               options={{
-                header: () => <CustomDetailHeader />,
+                header: () => <InviteFriendHeader />,
                 headerShown: true,
               }}
             />
@@ -660,10 +648,64 @@ export default function AppNavigator() {
                 headerShown: true
               }}
             /> */}
-            {/* Add more modal screens here */}
-          </>
-        )}
+    </RootStack.Navigator>
+  );
+}
+
+function DeepLinkHandler() {
+  useDeepLinking();
+  return null;
+}
+
+export default function AppNavigator() {
+  const {isAuthenticated, loading} = useAuth();
+  const navigationRef = React.useRef<NavigationContainerRef<any>>(null);
+  const wasAuthenticatedRef = React.useRef(false);
+  const [guestInitialRoute, setGuestInitialRoute] =
+    React.useState<keyof AuthStackParamList>('Welcome');
+
+  const bindNavigationRef = React.useCallback(() => {
+    if (navigationRef.current) {
+      navigationService.setNavigationRef(navigationRef.current);
+    }
+  }, []);
+
+  // Swap root navigator on sign-in / sign-out (React Navigation auth flow)
+  React.useEffect(() => {
+    if (loading) {
+      return;
+    }
+    if (!isAuthenticated && wasAuthenticatedRef.current) {
+      setGuestInitialRoute('Login');
+    }
+    if (isAuthenticated) {
+      setGuestInitialRoute('Welcome');
+    }
+    wasAuthenticatedRef.current = isAuthenticated;
+  }, [loading, isAuthenticated]);
+
+  let rootNavigator: React.ReactNode;
+  if (loading) {
+    rootNavigator = (
+      <RootStack.Navigator screenOptions={{headerShown: false}}>
+        <RootStack.Screen name="Splash" component={SplashScreen} />
       </RootStack.Navigator>
+    );
+  } else if (isAuthenticated) {
+    rootNavigator = <AuthenticatedRootNavigator />;
+  } else {
+    rootNavigator = (
+      <AuthNavigator
+        key={`guest-${guestInitialRoute}`}
+        initialRouteName={guestInitialRoute}
+      />
+    );
+  }
+
+  return (
+    <NavigationContainer ref={navigationRef} onReady={bindNavigationRef}>
+      <DeepLinkHandler />
+      {rootNavigator}
     </NavigationContainer>
   );
 }

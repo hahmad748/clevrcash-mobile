@@ -21,7 +21,8 @@ import {useBrand} from '../../../contexts/BrandContext';
 import {getBrandOverlayColor, getBrandColor} from '../../../utils/colorUtils';
 import {styles as baseStyles} from './styles';
 import {StyleSheet} from 'react-native';
-import { showError } from '../../../utils/flashMessage';
+import {showError} from '../../../utils/flashMessage';
+import {authHandler} from '../../../services/authHandler';
 
 export function Verify2FAScreen() {
   const navigation = useNavigation();
@@ -99,16 +100,21 @@ export function Verify2FAScreen() {
     }
 
     setLoading(true);
+    authHandler.setLoginInProgress(true);
     try {
       await loginWith2FA(email, password, fullCode);
-      // Reload brand after successful login
-      await loadBrand();
+      try {
+        await loadBrand({silent: true});
+      } catch {
+        // Brand refresh is best-effort after 2FA
+      }
     } catch (error: any) {
       showError('Verification Failed', error.message || 'Invalid code');
       // Clear code on error
       setCode(['', '', '', '', '', '']);
       inputRefs.current[0]?.focus();
     } finally {
+      authHandler.setLoginInProgress(false);
       setLoading(false);
     }
   };

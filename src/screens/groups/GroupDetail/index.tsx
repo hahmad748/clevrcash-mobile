@@ -1,4 +1,4 @@
-import React, {useState, useEffect, useCallback} from 'react';
+import React, {useState, useCallback} from 'react';
 import {
   View,
   Text,
@@ -13,10 +13,12 @@ import {MaterialIcons} from '@react-native-vector-icons/material-icons';
 import {useTheme} from '../../../contexts/ThemeContext';
 import {useBrand} from '../../../contexts/BrandContext';
 import {useAuth} from '../../../contexts/AuthContext';
+import {ConfettiOverlay} from '../../../components/ConfettiOverlay';
 import {apiClient} from '../../../services/apiClient';
 import type {Group, Balance, Transaction} from '../../../types/api';
 import {styles} from './styles';
 import { showError, showSuccess } from '../../../utils/flashMessage';
+import {consumeSettlementCelebrate} from '../../../utils/settlementCelebration';
 
 export function GroupDetailScreen() {
   const route = useRoute();
@@ -32,6 +34,7 @@ export function GroupDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [usersMap, setUsersMap] = useState<Record<number, any>>({});
+  const [showConfetti, setShowConfetti] = useState(false);
 
   const primaryColor = brand?.primary_color || colors.primary;
   const backgroundColor = colors.background;
@@ -39,7 +42,7 @@ export function GroupDetailScreen() {
   const textColor = colors.text;
   const secondaryTextColor = colors.textSecondary;
 
-  const loadGroupData = useCallback(async () => {
+  const loadGroupData = useCallback(async (): Promise<boolean> => {
     try {
       setLoading(true);
       const [groupData, balancesData, transactionsData] = await Promise.all([
@@ -52,7 +55,8 @@ export function GroupDetailScreen() {
       
       // API now returns: { user_balance: number, balances: [...] }
       // where balances are between current user and each member
-      setUserBalance(balancesData.user_balance || 0);
+      const balance = balancesData.user_balance || 0;
+      setUserBalance(balance);
       setBalances(balancesData.balances || []);
 
       // Set transactions
@@ -74,23 +78,32 @@ export function GroupDetailScreen() {
         }
       });
       setUsersMap(users);
+      return Math.abs(balance) < 0.01;
     } catch (error) {
       console.error('Failed to load group:', error);
       showError('Error', 'Failed to load group details');
+      return false;
     } finally {
       setLoading(false);
     }
   }, [groupId, user?.id]);
 
-  useEffect(() => {
-    loadGroupData();
-  }, [loadGroupData]);
-
-  // Refresh stats when screen comes into focus
   useFocusEffect(
     useCallback(() => {
-      loadGroupData();
-    }, [loadGroupData]),
+      let active = true;
+      (async () => {
+        const settled = await loadGroupData();
+        if (!active) {
+          return;
+        }
+        if (settled && consumeSettlementCelebrate({scope: 'group', groupId})) {
+          setShowConfetti(true);
+        }
+      })();
+      return () => {
+        active = false;
+      };
+    }, [loadGroupData, groupId]),
   );
 
   const onRefresh = async () => {
@@ -137,6 +150,9 @@ export function GroupDetailScreen() {
     } as never);
   };
 
+  const isSettled =
+    !loading && group != null && Math.abs(userBalance) < 0.01;
+
   if (loading) {
     return (
       <View style={[styles.container, styles.centerContent, {backgroundColor}]}>
@@ -156,7 +172,6 @@ export function GroupDetailScreen() {
   const groupCurrency = group.currency || 'USD';
   const isOwed = userBalance > 0;
   const isOwe = userBalance < 0;
-  const isSettled = Math.abs(userBalance) < 0.01;
 
   // Filter out current user from balances
   const memberBalances = balances.filter((b: any) => b.user_id !== user?.id);
@@ -190,7 +205,10 @@ export function GroupDetailScreen() {
               onPress={() => {
                 navigation.navigate('Expenses' as never, {
                   screen: 'CreateExpense',
-                  params: {groupId: group.hash || groupId},
+                  params: {
+                    groupId: group.hash || groupId,
+                    settlementCelebrateScope: 'group',
+                  },
                 } as never);
               }}>
               <MaterialIcons name="add" size={20} color="#FFFFFF" />
@@ -508,6 +526,12 @@ export function GroupDetailScreen() {
             </View>
           </View>
       </ScrollView>
+
+      <ConfettiOverlay
+        visible={showConfetti && isSettled}
+        accentColor={primaryColor}
+        onComplete={() => setShowConfetti(false)}
+      />
     </View>
   );
 }

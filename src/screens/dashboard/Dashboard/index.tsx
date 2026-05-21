@@ -138,15 +138,27 @@ export function DashboardScreen() {
                 </View>
               )}
               <View style={styles.profileInfo}>
-                <Text style={[styles.profileName, {color: textColor}]}>
-                  {user?.name || 'User'}
-                </Text>
-                <Text 
-                  style={[styles.profileEmail, {color: secondaryTextColor}]}
-                  numberOfLines={2}
-                  ellipsizeMode="tail">
-                  {user?.email || ''}
-                </Text>
+                <View style={styles.nameRow}>
+                  <Text
+                    style={[styles.profileName, {color: textColor}]}
+                    numberOfLines={1}
+                    ellipsizeMode="tail">
+                    {user?.name || 'User'}
+                  </Text>
+                  <TouchableOpacity
+                    style={[styles.addFriendButton, {backgroundColor: primaryColor}]}
+                    onPress={() => navigation.navigate('InviteFriend' as never)}>
+                    <Text style={styles.addFriendText}>+ Friends</Text>
+                  </TouchableOpacity>
+                </View>
+                {user?.email ? (
+                  <Text
+                    style={[styles.profileEmail, {color: secondaryTextColor}]}
+                    numberOfLines={1}
+                    ellipsizeMode="middle">
+                    {user.email}
+                  </Text>
+                ) : null}
                 <View style={styles.followersRow}>
                   <Text style={[styles.followersText, {color: secondaryTextColor}]}>
                     {summary?.friends_count || 0} Friends
@@ -156,11 +168,6 @@ export function DashboardScreen() {
                   </Text>
                 </View>
               </View>
-              <TouchableOpacity
-                style={[styles.addFriendButton, {backgroundColor: primaryColor}]}
-                onPress={() => navigation.navigate('InviteFriend' as never)}>
-                <Text style={styles.addFriendText}>+ Friends</Text>
-              </TouchableOpacity>
             </View>
             <View style={styles.friendCodeSection}>
               <Text style={[styles.friendCodeLabel, {color: secondaryTextColor}]}>Your Friend Code</Text>
@@ -188,20 +195,30 @@ export function DashboardScreen() {
           <View style={styles.owedRow}>
             <View style={[styles.owedCard, {backgroundColor: cardBackground}]}>
               <View style={styles.owedHeader}>
-                <MaterialIcons name="arrow-downward" size={20} color="#4CAF50" />
-                <Text style={[styles.owedLabel, {color: secondaryTextColor}]}>You Are Owed</Text>
+                <MaterialIcons name="arrow-downward" size={16} color="#4CAF50" />
+                <Text
+                  style={[styles.owedLabel, {color: secondaryTextColor}]}
+                  numberOfLines={1}
+                  ellipsizeMode="tail">
+                  You Are Owed
+                </Text>
               </View>
-              <Text style={[styles.owedAmount, {color: '#4CAF50'}]}>
+              <Text style={[styles.owedAmount, {color: '#4CAF50'}]} numberOfLines={1}>
                 {formatCurrency(youAreOwed, defaultCurrency)}
               </Text>
             </View>
 
             <View style={[styles.owedCard, {backgroundColor: cardBackground}]}>
               <View style={styles.owedHeader}>
-                <MaterialIcons name="arrow-upward" size={20} color="#F44336" />
-                <Text style={[styles.owedLabel, {color: secondaryTextColor}]}>You Owe</Text>
+                <MaterialIcons name="arrow-upward" size={16} color="#F44336" />
+                <Text
+                  style={[styles.owedLabel, {color: secondaryTextColor}]}
+                  numberOfLines={1}
+                  ellipsizeMode="tail">
+                  You Owe
+                </Text>
               </View>
-              <Text style={[styles.owedAmount, {color: '#F44336'}]}>
+              <Text style={[styles.owedAmount, {color: '#F44336'}]} numberOfLines={1}>
                 {formatCurrency(youOwe, defaultCurrency)}
               </Text>
             </View>

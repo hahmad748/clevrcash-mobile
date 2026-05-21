@@ -7,9 +7,18 @@ type UnauthenticatedHandler = () => void | Promise<void>;
 
 class AuthHandler {
   private handler: UnauthenticatedHandler | null = null;
+  private loginInProgress = false;
 
   setUnauthenticatedHandler(handler: UnauthenticatedHandler) {
     this.handler = handler;
+  }
+
+  setLoginInProgress(inProgress: boolean) {
+    this.loginInProgress = inProgress;
+  }
+
+  isLoginInProgress(): boolean {
+    return this.loginInProgress;
   }
 
   async handleUnauthenticated() {

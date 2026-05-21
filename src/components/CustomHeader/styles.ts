@@ -41,7 +41,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   title: {
-    ...typography.h3,
+    ...typography.screenTitle,
     textAlign: 'center',
     textTransform: 'capitalize',
     ...androidTextProps,

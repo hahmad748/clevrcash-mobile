@@ -1,6 +1,6 @@
 import {StyleSheet} from 'react-native';
 import {TOTAL_TAB_BAR_HEIGHT} from '../../../components/CustomTabBar/styles';
-import {typography, spacing, androidTextProps} from '../../../theme/typography';
+import {typography, spacing, pageTitleSpacing, androidTextProps} from '../../../theme/typography';
 
 export const styles = StyleSheet.create({
   container: {
@@ -23,11 +23,11 @@ export const styles = StyleSheet.create({
     paddingBottom: TOTAL_TAB_BAR_HEIGHT + spacing.lg,
   },
   pageHeader: {
-    
+    ...pageTitleSpacing,
   },
   pageTitle: {
-    ...typography.h1,
-    marginBottom: spacing.md,
+    ...typography.screenTitle,
+    ...androidTextProps,
   },
   infoContainer: {
     flexDirection: 'row',

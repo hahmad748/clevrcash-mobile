@@ -18,6 +18,14 @@ import type {Transaction, Expense, Payment, Attachment} from '../../../types/api
 import {styles} from './styles';
 import { AttachmentViewer } from '../../../components/AttachmentViewer';
 import { showError, showSuccess } from '../../../utils/flashMessage';
+import {
+  getPaymentPartyDisplay,
+  getPaymentPartyInitial,
+  getSplitParticipantInitial,
+  getSplitParticipantLabel,
+  getSplitParticipantSubtext,
+  isSplitPending,
+} from '../../../utils/expenseDisplay';
 
 export function TransactionDetailScreen() {
   const route = useRoute();
@@ -40,6 +48,7 @@ export function TransactionDetailScreen() {
   const cardBackground = colors.surface;
   const textColor = colors.text;
   const secondaryTextColor = colors.textSecondary;
+  const pendingColor = '#FF9800';
   const isExpense = transaction.type === 'expense';
 
   useEffect(() => {
@@ -189,7 +198,9 @@ export function TransactionDetailScreen() {
                   {isExpense ? 'Expense' : 'Payment'}
                 </Text>
                 <Text style={[styles.mainCardTitle, {color: textColor}]} numberOfLines={2}>
-                  {isExpense ? expense?.description : 'Payment Transaction'}
+                  {isExpense
+                    ? expense?.description
+                    : payment?.notes?.trim() || 'Settlement payment'}
                 </Text>
               </View>
             </View>
@@ -209,37 +220,45 @@ export function TransactionDetailScreen() {
             {/* Payment Participants - Modern Display */}
             {!isExpense && payment && (
               <View style={styles.paymentFlow}>
-                <View style={styles.paymentParticipant}>
-                  <View style={[styles.participantAvatar, {backgroundColor: primaryColor + '20'}]}>
-                    <Text style={[styles.participantAvatarText, {color: primaryColor}]}>
-                      {(payment.fromUser?.name || payment.from_user?.name || 'U').charAt(0).toUpperCase()}
-                    </Text>
-                  </View>
-                  <View style={styles.participantInfo}>
-                    <Text style={[styles.participantLabel, {color: secondaryTextColor}]}>From</Text>
-                    <Text style={[styles.participantName, {color: textColor}]}>
-                      {payment.fromUser?.name || payment.from_user?.name || 'Unknown'}
-                    </Text>
-                  </View>
-                </View>
-                
-                <View style={styles.paymentArrow}>
-                  <MaterialIcons name="arrow-forward" size={20} color={primaryColor} />
-                </View>
-                
-                <View style={styles.paymentParticipant}>
-                  <View style={[styles.participantAvatar, {backgroundColor: primaryColor + '20'}]}>
-                    <Text style={[styles.participantAvatarText, {color: primaryColor}]}>
-                      {(payment.toUser?.name || payment.to_user?.name || 'U').charAt(0).toUpperCase()}
-                    </Text>
-                  </View>
-                  <View style={styles.participantInfo}>
-                    <Text style={[styles.participantLabel, {color: secondaryTextColor}]}>To</Text>
-                    <Text style={[styles.participantName, {color: textColor}]}>
-                      {payment.toUser?.name || payment.to_user?.name || 'Unknown'}
-                    </Text>
-                  </View>
-                </View>
+                {(['from', 'to'] as const).map((side, index) => {
+                  const display = getPaymentPartyDisplay(payment, side, {
+                    currentUser: user ?? undefined,
+                  });
+                  return (
+                    <React.Fragment key={side}>
+                      {index > 0 && (
+                        <View style={styles.paymentArrowRow}>
+                          <MaterialIcons name="arrow-downward" size={22} color={primaryColor} />
+                        </View>
+                      )}
+                      <View style={styles.paymentParticipantCard}>
+                        <Text style={[styles.participantLabel, {color: secondaryTextColor}]}>
+                          {side === 'from' ? 'Paid by' : 'Received by'}
+                        </Text>
+                        <View style={styles.paymentParticipantRow}>
+                          <View
+                            style={[styles.participantAvatar, {backgroundColor: primaryColor + '20'}]}>
+                            <Text style={[styles.participantAvatarText, {color: primaryColor}]}>
+                              {getPaymentPartyInitial(payment, side, {currentUser: user ?? undefined})}
+                            </Text>
+                          </View>
+                          <View style={styles.participantInfo}>
+                            <Text style={[styles.participantName, {color: textColor}]} numberOfLines={2}>
+                              {display.label}
+                            </Text>
+                            {display.sublabel ? (
+                              <Text
+                                style={[styles.participantSublabel, {color: secondaryTextColor}]}
+                                numberOfLines={1}>
+                                {display.sublabel}
+                              </Text>
+                            ) : null}
+                          </View>
+                        </View>
+                      </View>
+                    </React.Fragment>
+                  );
+                })}
               </View>
             )}
           </View>
@@ -402,7 +421,10 @@ export function TransactionDetailScreen() {
               <Text style={[styles.cardTitle, {color: textColor}]}>Split Details</Text>
               <View style={styles.splitsList}>
                 {expense.splits.map((split, index) => {
-                  const isCurrentUser = split.user_id === user?.id;
+                  const isPending = isSplitPending(split);
+                  const nameColor = isPending ? pendingColor : textColor;
+                  const avatarBg = isPending ? pendingColor + '25' : primaryColor + '30';
+                  const avatarColor = isPending ? pendingColor : primaryColor;
                   return (
                     <View
                       key={`split-${split.id}-${index}`}
@@ -412,14 +434,14 @@ export function TransactionDetailScreen() {
                         {borderColor: secondaryTextColor + '20'},
                       ]}>
                       <View style={styles.splitLeft}>
-                        <View style={[styles.splitAvatar, {backgroundColor: primaryColor + '30'}]}>
-                          <Text style={[styles.splitAvatarText, {color: primaryColor}]}>
-                            {split.user?.name?.charAt(0).toUpperCase() || '?'}
+                        <View style={[styles.splitAvatar, {backgroundColor: avatarBg}]}>
+                          <Text style={[styles.splitAvatarText, {color: avatarColor}]}>
+                            {getSplitParticipantInitial(split, user?.id)}
                           </Text>
                         </View>
                         <View style={styles.splitInfo}>
-                          <Text style={[styles.splitUserName, {color: textColor}]}>
-                            {isCurrentUser ? 'You' : split.user?.name || 'Unknown'}
+                          <Text style={[styles.splitUserName, {color: nameColor}]}>
+                            {getSplitParticipantLabel(split, user?.id)}
                           </Text>
                           {split.percentage && (
                             <Text style={[styles.splitPercentage, {color: secondaryTextColor}]}>
@@ -448,7 +470,14 @@ export function TransactionDetailScreen() {
             <View style={[styles.card, {backgroundColor: cardBackground}]}>
               <Text style={[styles.cardTitle, {color: textColor}]}>Participants</Text>
               <View style={styles.participantsList}>
-                {expense.splits.map((split, index) => (
+                {expense.splits.map((split, index) => {
+                  const isPending = isSplitPending(split);
+                  const nameColor = isPending ? pendingColor : textColor;
+                  const subColor = isPending ? pendingColor : secondaryTextColor;
+                  const avatarBg = isPending ? pendingColor + '25' : primaryColor + '30';
+                  const avatarColor = isPending ? pendingColor : primaryColor;
+                  const subtext = getSplitParticipantSubtext(split);
+                  return (
                   <View
                     key={`participant-${split.id}-${index}`}
                     style={[
@@ -456,18 +485,20 @@ export function TransactionDetailScreen() {
                       index < expense.splits!.length - 1 && styles.participantRowBorder,
                       {borderColor: secondaryTextColor + '20'},
                     ]}>
-                    <View style={[styles.participantAvatar, {backgroundColor: primaryColor + '30'}]}>
-                      <Text style={[styles.participantAvatarText, {color: primaryColor}]}>
-                        {split.user?.name?.charAt(0).toUpperCase() || '?'}
+                    <View style={[styles.participantAvatar, {backgroundColor: avatarBg}]}>
+                      <Text style={[styles.participantAvatarText, {color: avatarColor}]}>
+                        {getSplitParticipantInitial(split, user?.id)}
                       </Text>
                     </View>
                     <View style={styles.participantInfo}>
-                      <Text style={[styles.participantName, {color: textColor}]}>
-                        {split.user_id === user?.id ? 'You' : split.user?.name || 'Unknown'}
+                      <Text style={[styles.participantName, {color: nameColor}]}>
+                        {getSplitParticipantLabel(split, user?.id)}
                       </Text>
-                      <Text style={[styles.participantEmail, {color: secondaryTextColor}]}>
-                        {split.user?.email || ''}
-                      </Text>
+                      {subtext ? (
+                        <Text style={[styles.participantEmail, {color: subColor}]}>
+                          {subtext}
+                        </Text>
+                      ) : null}
                     </View>
                     {split.user_id === expense.paid_by && (
                       <View style={[styles.paidByBadge, {backgroundColor: primaryColor + '20'}]}>
@@ -475,7 +506,8 @@ export function TransactionDetailScreen() {
                       </View>
                     )}
                   </View>
-                ))}
+                );
+                })}
               </View>
             </View>
           )}

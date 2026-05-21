@@ -7,7 +7,7 @@ import {getToken, getBrand, setBrand as saveBrand} from '../services/storage';
 interface BrandContextType {
   brand: Brand | null;
   loading: boolean;
-  loadBrand: () => Promise<void>;
+  loadBrand: (options?: {silent?: boolean}) => Promise<void>;
 }
 
 const BrandContext = createContext<BrandContextType | undefined>(undefined);
@@ -33,7 +33,9 @@ export function BrandProvider({children}: {children: React.ReactNode}) {
   const [loading, setLoading] = useState(true);
   const isLoadingRef = useRef(false);
 
-  const loadBrand = useCallback(async () => {
+  const loadBrand = useCallback(async (options?: {silent?: boolean}) => {
+    const silent = options?.silent ?? false;
+
     // Prevent multiple simultaneous calls
     if (isLoadingRef.current) {
       return;
@@ -41,7 +43,9 @@ export function BrandProvider({children}: {children: React.ReactNode}) {
     
     try {
       isLoadingRef.current = true;
-      setLoading(true);
+      if (!silent) {
+        setLoading(true);
+      }
       
       // First, try to load from storage (for faster initial load)
       const cachedBrand = await getBrand();
@@ -53,7 +57,9 @@ export function BrandProvider({children}: {children: React.ReactNode}) {
       const token = await getToken();
       if (token) {
         try {
-          const brandData = await apiClient.getBrand();
+          const brandData = await apiClient.getBrand({
+            skipAuthRedirect: silent,
+          });
           setBrand(brandData);
           // Save to storage for future use
           await saveBrand(brandData);
@@ -80,7 +86,9 @@ export function BrandProvider({children}: {children: React.ReactNode}) {
       const cachedBrand = await getBrand();
       setBrand(cachedBrand || defaultBrandData);
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
       isLoadingRef.current = false;
     }
   }, []);
@@ -95,8 +103,8 @@ export function BrandProvider({children}: {children: React.ReactNode}) {
     
     const handleAppStateChange = (nextAppState: string) => {
       if (nextAppState === 'active') {
-        // Reload brand when app becomes active (user might have logged in)
-        loadBrand();
+        // Silent reload — returning from Google/Apple must not remount the app on Splash
+        loadBrand({silent: true});
       }
     };
     

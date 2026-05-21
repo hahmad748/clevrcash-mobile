@@ -47,6 +47,8 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>
@@ -59,9 +61,9 @@
 	<key>NSCameraUsageDescription</key>
 	<string>We need access to your camera to take receipt photos</string>
 	<key>NSContactsUsageDescription</key>
-	<string>We need access to contacts so you can invite friends easily.</string>
+	<string>ClevrCash uses your contacts to help you invite friends to split expenses.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string></string>
+	<string>ClevrCash uses your location while you’re using the app to help you find and invite friends nearby.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>We need access to your photo library to select receipt images</string>
 	<key>RCTNewArchEnabled</key>
@@ -109,8 +111,6 @@
 		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
-	<false/>
-	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 </dict>
 </plist>

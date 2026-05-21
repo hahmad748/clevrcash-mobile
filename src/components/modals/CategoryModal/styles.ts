@@ -27,6 +27,11 @@ export const styles = StyleSheet.create({
     ...typography.h3,
     ...androidTextProps,
   },
+  clearText: {
+    ...typography.bodySmall,
+    fontWeight: '600',
+    ...androidTextProps,
+  },
   loadingContainer: {
     padding: spacing.xxxl,
     alignItems: 'center',

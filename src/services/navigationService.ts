@@ -1,6 +1,10 @@
 import {NavigationContainerRef} from '@react-navigation/native';
 import {CommonActions} from '@react-navigation/native';
 
+type AuthEntryScreen = 'Welcome' | 'Login' | 'Register';
+
+const AUTH_ROOT_SCREENS: AuthEntryScreen[] = ['Welcome', 'Login', 'Register'];
+
 class NavigationService {
   private navigationRef: NavigationContainerRef<any> | null = null;
 
@@ -8,70 +12,126 @@ class NavigationService {
     this.navigationRef = ref;
   }
 
-  navigateToSplash() {
-    if (!this.navigationRef?.isReady()) return;
-    
-    try {
-      const state = this.navigationRef.getState();
-      const hasSplashRoute = state?.routes?.some((route: any) => route.name === 'Splash');
-      if (hasSplashRoute) {
-        this.navigationRef.dispatch(
+  private dispatchWhenReady(
+    action: () => void,
+    options: {
+      isRouteAvailable: (state: ReturnType<NavigationContainerRef<any>['getState']>) => boolean;
+      maxWaitMs?: number;
+      retries?: number;
+      delay?: number;
+    },
+  ): Promise<void> {
+    const {isRouteAvailable, maxWaitMs = 8000, retries = 60, delay = 100} = options;
+
+    return new Promise((resolve, reject) => {
+      const startedAt = Date.now();
+
+      const attempt = (remaining: number) => {
+        if (Date.now() - startedAt > maxWaitMs) {
+          reject(new Error('NAVIGATION_TIMEOUT'));
+          return;
+        }
+
+        if (!this.navigationRef?.isReady()) {
+          setTimeout(() => attempt(remaining - 1), delay);
+          return;
+        }
+
+        try {
+          const state = this.navigationRef.getState();
+          if (isRouteAvailable(state)) {
+            action();
+            resolve();
+            return;
+          }
+
+          if (remaining <= 0) {
+            reject(new Error('ROUTE_NOT_AVAILABLE'));
+            return;
+          }
+
+          setTimeout(() => attempt(remaining - 1), delay);
+        } catch (error) {
+          if (remaining <= 0) {
+            reject(error);
+            return;
+          }
+          setTimeout(() => attempt(remaining - 1), delay);
+        }
+      };
+
+      attempt(retries);
+    });
+  }
+
+  navigateToSplash(): void {
+    void this.dispatchWhenReady(
+      () => {
+        this.navigationRef?.dispatch(
           CommonActions.reset({
             index: 0,
             routes: [{name: 'Splash'}],
           }),
         );
-      }
-    } catch (error) {
+      },
+      {
+        isRouteAvailable: state =>
+          !!state?.routes?.some(route => route.name === 'Splash'),
+      },
+    ).catch(error => {
       console.error('Navigation error in navigateToSplash:', error);
+    });
+  }
+
+  navigateToMain(): void {
+    void this.navigateToMainWhenReady();
+  }
+
+  async navigateToMainWhenReady(): Promise<void> {
+    try {
+      await this.dispatchWhenReady(
+        () => {
+          this.navigationRef?.dispatch(
+            CommonActions.reset({
+              index: 0,
+              routes: [{name: 'Main'}],
+            }),
+          );
+        },
+        {
+          isRouteAvailable: state =>
+            !!state?.routes?.some(route => route.name === 'Main'),
+        },
+      );
+    } catch (error) {
+      if (__DEV__) {
+        console.warn('[Navigation] navigateToMainWhenReady:', error);
+      }
     }
   }
 
-  navigateToAuth() {
-    if (!this.navigationRef?.isReady()) return;
-    
-    // When logout/401 happens, isAuthenticated becomes false
-    // AppNavigator will re-render and add Auth route, but there's a timing issue
-    // Use a retry mechanism to wait for the Auth route to appear
-    const attemptNavigation = (retries = 10, delay = 50) => {
-      if (retries === 0) {
-        console.warn('navigateToAuth: Auth route not found after retries, navigating to Splash');
-        // Fallback: navigate to Splash, which will handle navigation based on auth state
-        this.navigateToSplash();
-        return;
+  /** Guest auth stack uses Login/Welcome as root routes (not a nested "Auth" screen) */
+  navigateToAuth(screen: AuthEntryScreen = 'Login'): void {
+    void this.dispatchWhenReady(
+      () => {
+        this.navigationRef?.dispatch(
+          CommonActions.reset({
+            index: 0,
+            routes: [{name: screen}],
+          }),
+        );
+      },
+      {
+        isRouteAvailable: state =>
+          !!state?.routes?.some(route =>
+            AUTH_ROOT_SCREENS.includes(route.name as AuthEntryScreen),
+          ),
+      },
+    ).catch(error => {
+      if (__DEV__) {
+        console.warn(`[Navigation] navigateToAuth (${screen}):`, error);
       }
-      
-      try {
-        if (!this.navigationRef?.isReady()) return;
-        const state = this.navigationRef.getState();
-        const hasAuthRoute = state?.routes?.some((route: any) => route.name === 'Auth');
-        
-        if (hasAuthRoute) {
-          this.navigationRef.dispatch(
-            CommonActions.reset({
-              index: 0,
-              routes: [
-                {
-                  name: 'Auth',
-                  params: {
-                    screen: 'Welcome',
-                  },
-                },
-              ],
-            }),
-          );
-        } else {
-          // Retry after a short delay
-          setTimeout(() => attemptNavigation(retries - 1, delay), delay);
-        }
-      } catch (error) {
-        console.error('Navigation error in navigateToAuth:', error);
-        // Retry on error
-        setTimeout(() => attemptNavigation(retries - 1, delay), delay);
-      }
-    };
-    
-    attemptNavigation();
+    });
   }
 }
 

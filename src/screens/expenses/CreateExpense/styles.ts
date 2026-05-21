@@ -1,5 +1,5 @@
 import {StyleSheet} from 'react-native';
-import {typography, spacing, androidTextProps} from '../../../theme/typography';
+import {typography, spacing, pageTitleSpacing, androidTextProps} from '../../../theme/typography';
 
 export const styles = StyleSheet.create({
   container: {
@@ -17,11 +17,11 @@ export const styles = StyleSheet.create({
     paddingBottom: 100,
   },
   pageHeader: {
-    marginBottom: spacing.xxl,
+    ...pageTitleSpacing,
     paddingHorizontal: spacing.xs,
   },
   pageTitle: {
-    ...typography.h1,
+    ...typography.screenTitle,
     ...androidTextProps,
   },
   section: {
@@ -47,10 +47,13 @@ export const styles = StyleSheet.create({
     zIndex: 1000,
     elevation: 5,
   },
+  participantsSectionLabel: {
+    marginBottom: spacing.sm,
+  },
   // Participants Section
   searchContainer: {
     position: 'relative',
-    marginBottom: spacing.md,
+    marginBottom: spacing.sm,
     zIndex: 9999,
     elevation: 10,
     overflow: 'visible',
@@ -102,15 +105,11 @@ export const styles = StyleSheet.create({
     ...androidTextProps,
   },
   availableFriendsContainer: {
-    marginTop: spacing.md,
-    paddingTop: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(0,0,0,0.1)',
+    marginTop: spacing.xs,
   },
   availableFriendsLabel: {
-    ...typography.bodySmall,
+    ...typography.caption,
     fontWeight: '500',
-    marginBottom: spacing.sm,
     ...androidTextProps,
   },
   friendItem: {
@@ -131,6 +130,7 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.sm,
+    marginTop: spacing.sm,
   },
   chip: {
     flexDirection: 'row',
@@ -148,6 +148,22 @@ export const styles = StyleSheet.create({
   },
   chipRemove: {
     marginLeft: 4,
+  },
+  addContactLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    marginTop: spacing.xs,
+    paddingVertical: 2,
+  },
+  chipPending: {
+    borderWidth: 1,
+    borderColor: 'rgba(255, 152, 0, 0.35)',
+  },
+  addContactLinkText: {
+    ...typography.bodySmall,
+    fontWeight: '600',
+    ...androidTextProps,
   },
   // Expense Details
   expenseDetailsRow: {
@@ -422,6 +438,9 @@ export const styles = StyleSheet.create({
     gap: 12,
   },
   dateContainer: {
+    flex: 1,
+  },
+  categoryContainer: {
     flex: 1,
   },
   fieldLabel: {

@@ -154,11 +154,19 @@ class SocialLoginService {
       // Get default name from backend config
       const defaultName = googleConfig.default_name;
 
+      const email =
+        firebaseUser.email?.trim() ||
+        `${firebaseUser.uid}@users.clevrcash.local`;
+      const name =
+        firebaseUser.displayName?.trim() ||
+        defaultName ||
+        (email.includes('@') ? email.split('@')[0] : 'User');
+
       return {
         provider: 'google',
         provider_id: firebaseUser.uid,
-        email: firebaseUser.email || '',
-        name: firebaseUser.displayName || defaultName,
+        email,
+        name,
         avatar: firebaseUser.photoURL || undefined,
         provider_data: {
           id_token: token,
@@ -287,11 +295,16 @@ class SocialLoginService {
         ? `${fullName.givenName || ''} ${fullName.familyName || ''}`.trim() || defaultName
         : firebaseUser.displayName || defaultName;
 
+      const email =
+        appleAuthRequestResponse.email?.trim() ||
+        firebaseUser.email?.trim() ||
+        `${firebaseUser.uid}@users.clevrcash.local`;
+
       return {
         provider: 'apple',
         provider_id: firebaseUser.uid,
-        email: appleAuthRequestResponse.email || firebaseUser.email || '',
-        name: name,
+        email,
+        name: name || defaultName || 'User',
         avatar: undefined, // Apple doesn't provide avatar
         provider_data: {
           identity_token: identityToken,

@@ -1,9 +1,15 @@
 import React, {createContext, useContext, useState, useEffect} from 'react';
 import type {User} from '../types/api';
-import {getToken, getUser, setUser, removeUser, setToken, removeToken} from '../services/storage';
-import {apiClient} from '../services/apiClient';
+import {
+  getToken,
+  getUser,
+  setUser,
+  removeUser,
+  setToken,
+  removeToken,
+} from '../services/storage';
 import {authHandler} from '../services/authHandler';
-import {navigationService} from '../services/navigationService';
+import {apiClient} from '../services/apiClient';
 
 interface AuthContextType {
   isAuthenticated: boolean;
@@ -24,6 +30,7 @@ interface AuthContextType {
     email: string;
     name: string;
     avatar?: string;
+    provider_data?: Record<string, unknown>;
   }) => Promise<void>;
   logout: () => Promise<void>;
   logoutAll: () => Promise<void>;
@@ -120,8 +127,24 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     email: string;
     name: string;
     avatar?: string;
+    provider_data?: Record<string, unknown>;
   }) => {
-    const result = await apiClient.socialLogin(data);
+    await removeToken();
+    await removeUser();
+
+    const result = await apiClient.socialLogin({
+      provider: data.provider,
+      provider_id: data.provider_id,
+      email: data.email,
+      name: data.name,
+      avatar: data.avatar,
+      provider_data: data.provider_data,
+    });
+
+    if (!result.token) {
+      throw new Error('Social login did not return a session token');
+    }
+
     await setToken(result.token);
     await setUser(result.user);
     setUserState(result.user);
@@ -139,13 +162,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     await removeUser();
     setUserState(null);
     setIsAuthenticated(false);
-    
-    // Reset navigation to Splash, which will handle navigation based on auth state
-    // This prevents multiple navigation attempts
-    // Use a small delay to ensure state is updated before navigation
-    setTimeout(() => {
-      navigationService.navigateToSplash();
-    }, 200);
+    // AppNavigator resets to Login when isAuthenticated becomes false
   };
 
   // Register logout handler for global 401 handling
@@ -155,7 +172,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       await removeUser();
       setUserState(null);
       setIsAuthenticated(false);
-      // Navigation will be handled by navigateToAuth() called from api.ts
+      // AppNavigator resets to Login; api.ts may also call navigateToAuth
     });
   }, []);
 
@@ -169,12 +186,6 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     await removeUser();
     setUserState(null);
     setIsAuthenticated(false);
-    
-    // Reset navigation to Splash, which will handle navigation based on auth state
-    // This prevents multiple navigation attempts
-    setTimeout(() => {
-      navigationService.navigateToSplash();
-    }, 200);
   };
 
   const refreshUser = async () => {

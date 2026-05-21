@@ -21,6 +21,7 @@ import {TransactionFiltersModal} from '../../../components/modals/TransactionFil
 import type {Transaction, TransactionFilters} from '../../../types/api';
 import {styles} from './styles';
 import { showError, showSuccess } from '../../../utils/flashMessage';
+import {getPaymentPartyDisplay} from '../../../utils/expenseDisplay';
 
 export function TransactionsListScreen() {
   const navigation = useNavigation();
@@ -223,8 +224,17 @@ export function TransactionsListScreen() {
       return null; // Will be rendered separately for payments
     };
     const description = getPaymentDescription();
-    const fromName = !isExpense ? (data?.fromUser?.name || data?.from_user?.name || 'Unknown') : null;
-    const toName = !isExpense ? (data?.toUser?.name || data?.to_user?.name || 'Unknown') : null;
+    const paymentFrom = !isExpense
+      ? getPaymentPartyDisplay(data, 'from', {currentUser: user ?? undefined})
+      : null;
+    const paymentTo = !isExpense
+      ? getPaymentPartyDisplay(data, 'to', {currentUser: user ?? undefined})
+      : null;
+    const fromName = paymentFrom?.label ?? null;
+    const toName = paymentTo?.label ?? null;
+    const paymentTitle = !isExpense
+      ? data?.notes?.trim() || 'Settlement payment'
+      : null;
     const amount = data?.amount || 0;
     const currency = data?.currency || defaultCurrency;
     const category = isExpense ? data?.category?.name : null;
@@ -258,16 +268,39 @@ export function TransactionsListScreen() {
               </View>
               <View style={styles.transactionInfo}>
                 {isExpense ? (
-                  <Text style={[styles.transactionTitle, {color: textColor}]} numberOfLines={1}>
+                  <Text
+                    style={[styles.transactionTitle, {color: textColor}]}
+                    numberOfLines={1}
+                    ellipsizeMode="tail">
                     {description}
                   </Text>
                 ) : (
                   <View style={styles.paymentDescription}>
-                    <Text style={[styles.transactionTitle, {color: textColor}]}>Payment</Text>
+                    <Text
+                      style={[styles.transactionTitle, {color: textColor}]}
+                      numberOfLines={1}
+                      ellipsizeMode="tail">
+                      {paymentTitle}
+                    </Text>
                     <View style={styles.paymentFlow}>
-                      <Text style={[styles.paymentFromTo, {color: textColor}]}>{fromName}</Text>
-                      <MaterialIcons name="arrow-forward" size={16} color={secondaryTextColor} style={styles.paymentArrow} />
-                      <Text style={[styles.paymentFromTo, {color: textColor}]}>{toName}</Text>
+                      <Text
+                        style={[styles.paymentFromTo, {color: textColor}]}
+                        numberOfLines={1}
+                        ellipsizeMode="tail">
+                        {fromName}
+                      </Text>
+                      <MaterialIcons
+                        name="arrow-forward"
+                        size={16}
+                        color={secondaryTextColor}
+                        style={styles.paymentArrow}
+                      />
+                      <Text
+                        style={[styles.paymentFromTo, {color: textColor}]}
+                        numberOfLines={1}
+                        ellipsizeMode="tail">
+                        {toName}
+                      </Text>
                     </View>
                   </View>
                 )}
@@ -297,18 +330,35 @@ export function TransactionsListScreen() {
                     </>
                   )}
                   {groupName ? (
-                    <Text style={[styles.transactionMetaText, {color: secondaryTextColor}]}>
+                    <Text
+                      style={[
+                        styles.transactionMetaText,
+                        styles.transactionMetaClamp,
+                        {color: secondaryTextColor},
+                      ]}
+                      numberOfLines={1}
+                      ellipsizeMode="tail">
                       Group: {groupName}
                     </Text>
                   ) : friendName ? (
-                    <Text style={[styles.transactionMetaText, {color: secondaryTextColor}]}>
+                    <Text
+                      style={[
+                        styles.transactionMetaText,
+                        styles.transactionMetaClamp,
+                        {color: secondaryTextColor},
+                      ]}
+                      numberOfLines={1}
+                      ellipsizeMode="tail">
                       Friend: {friendName}
                     </Text>
                   ) : null}
                 </View>
                 <View style={styles.transactionFooter}>
                   {payerName && (
-                    <Text style={[styles.transactionPayer, {color: secondaryTextColor}]}>
+                    <Text
+                      style={[styles.transactionPayer, {color: secondaryTextColor}]}
+                      numberOfLines={1}
+                      ellipsizeMode="tail">
                       Paid by {payerName}
                     </Text>
                   )}

@@ -1,69 +1,281 @@
 import {StyleSheet} from 'react-native';
-import { useBrand } from '../../../contexts/BrandContext';
+import {TOTAL_TAB_BAR_HEIGHT} from '../../../components/CustomTabBar/styles';
 import {typography, spacing, androidTextProps} from '../../../theme/typography';
 
 export const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  backButton: {
-    position: 'absolute',
-    top: 65,
-    left: 16,
-    zIndex: 1000,
-    padding: 8,
-    backgroundColor: 'transparent',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.2)',
-    justifyContent: 'center',
-    alignItems: 'center',
+  screenHeader: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.sm,
   },
-  content: {
+  screenTitle: {
+    ...typography.screenTitle,
+    ...androidTextProps,
+  },
+  screenSubtitle: {
+    ...typography.caption,
+    marginTop: spacing.xs,
+    ...androidTextProps,
+  },
+  mainTabs: {
+    flexDirection: 'row',
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.md,
+    padding: spacing.xs,
+    borderRadius: 10,
+    gap: spacing.xs,
+  },
+  mainTab: {
     flex: 1,
-    padding: spacing.xxl,
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
-    
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    borderRadius: 8,
+    gap: spacing.xs,
   },
-  title: {
-    ...typography.h1,
-    marginBottom: spacing.sm,
+  mainTabText: {
+    ...typography.caption,
+    fontWeight: '600',
     ...androidTextProps,
   },
-  subtitle: {
-    ...typography.body,
-    marginBottom: spacing.xxxl,
-    ...androidTextProps,
+  scrollView: {
+    flex: 1,
   },
-  form: {
-    width: '100%',
+  scrollContent: {
+    paddingHorizontal: spacing.lg,
+    paddingBottom: TOTAL_TAB_BAR_HEIGHT + spacing.lg,
   },
-  inputContainer: {
-    marginBottom: spacing.xxl,
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.md,
   },
-  label: {
+  sectionTitle: {
     ...typography.bodySmall,
     fontWeight: '600',
+    ...androidTextProps,
+  },
+  refreshButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    borderRadius: 8,
+  },
+  refreshButtonText: {
+    ...typography.caption,
+    fontWeight: '600',
+    ...androidTextProps,
+  },
+  contactCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 12,
+    padding: spacing.md,
     marginBottom: spacing.sm,
+    shadowColor: '#000',
+    shadowOffset: {width: 0, height: 1},
+    shadowOpacity: 0.06,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  contactInfo: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginRight: spacing.sm,
+  },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: spacing.md,
+  },
+  avatarText: {
+    ...typography.bodySmall,
+    fontWeight: '700',
+  },
+  contactDetails: {
+    flex: 1,
+  },
+  contactName: {
+    ...typography.bodySmall,
+    fontWeight: '600',
+    marginBottom: 2,
     ...androidTextProps,
   },
-  input: {
-    height: 50,
+  contactDetail: {
+    ...typography.caption,
+    ...androidTextProps,
+  },
+  inviteButton: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: 8,
+    minWidth: 72,
+    alignItems: 'center',
+  },
+  inviteButtonText: {
+    color: '#FFFFFF',
+    ...typography.caption,
+    fontWeight: '600',
+    ...androidTextProps,
+  },
+  card: {
+    borderRadius: 12,
+    padding: spacing.lg,
+    marginBottom: spacing.md,
+    shadowColor: '#000',
+    shadowOffset: {width: 0, height: 1},
+    shadowOpacity: 0.06,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  cardTitle: {
+    ...typography.bodySmall,
+    fontWeight: '600',
+    marginBottom: spacing.md,
+    ...androidTextProps,
+  },
+  emailInput: {
+    height: 44,
     borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: spacing.lg,
-    ...typography.body,
+    borderRadius: 10,
+    paddingHorizontal: spacing.md,
+    ...typography.bodySmall,
     ...androidTextProps,
   },
-  button: {
-    height: 50,
-    borderRadius: 8,
+  sendInviteButton: {
+    paddingVertical: spacing.md,
+    borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  buttonText: {
+  sendInviteButtonText: {
     color: '#FFFFFF',
-    ...typography.button,
+    ...typography.buttonSmall,
     ...androidTextProps,
+  },
+  pendingContainer: {
+    flex: 1,
+  },
+  pendingTabs: {
+    flexDirection: 'row',
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+    borderBottomWidth: 1,
+  },
+  pendingTab: {
+    flex: 1,
+    paddingVertical: spacing.sm,
+    alignItems: 'center',
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+  },
+  pendingTabText: {
+    ...typography.caption,
+    fontWeight: '600',
+    ...androidTextProps,
+  },
+  pendingListContent: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: TOTAL_TAB_BAR_HEIGHT + spacing.lg,
+  },
+  resultCard: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderRadius: 12,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
+    shadowColor: '#000',
+    shadowOffset: {width: 0, height: 1},
+    shadowOpacity: 0.06,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  resultInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    marginRight: spacing.md,
+  },
+  resultDetails: {
+    flex: 1,
+  },
+  resultName: {
+    ...typography.bodySmall,
+    fontWeight: '600',
+    marginBottom: 2,
+    ...androidTextProps,
+  },
+  resultEmail: {
+    ...typography.caption,
+    ...androidTextProps,
+  },
+  pendingActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  acceptButton: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: 8,
+  },
+  acceptButtonText: {
+    color: '#FFFFFF',
+    ...typography.caption,
+    fontWeight: '600',
+    ...androidTextProps,
+  },
+  declineButton: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: 8,
+  },
+  declineButtonText: {
+    color: '#FFFFFF',
+    ...typography.caption,
+    fontWeight: '600',
+    ...androidTextProps,
+  },
+  pendingText: {
+    ...typography.caption,
+    fontWeight: '500',
+    paddingHorizontal: spacing.sm,
+    ...androidTextProps,
+  },
+  centerContent: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  emptyContainer: {
+    paddingVertical: spacing.xxxl,
+    alignItems: 'center',
+  },
+  emptyText: {
+    ...typography.bodySmall,
+    textAlign: 'center',
+    ...androidTextProps,
+  },
+  emptyListContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
+  promptOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.lg,
   },
 });

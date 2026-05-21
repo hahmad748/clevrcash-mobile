@@ -81,10 +81,11 @@ export function FriendsListScreen() {
 
   const searchFriends = async () => {
     try {
-      const data = await apiClient.searchFriends(searchQuery);
-      setFriends(data);
-      // Also fetch balances for search results
-      const balancesData = await apiClient.getFriendsBalances();
+      const [friendsData, balancesData] = await Promise.all([
+        apiClient.getFriends({search: searchQuery.trim()}),
+        apiClient.getFriendsBalances(),
+      ]);
+      setFriends(friendsData);
       setFriendBalances(balancesData);
     } catch (error) {
       console.error('Failed to search friends:', error);
@@ -109,8 +110,15 @@ export function FriendsListScreen() {
     });
   };
 
-  const getFriendBalance = (friendId: number): FriendBalance | null => {
-    return friendBalances.find(fb => fb.friend?.id === friendId) || null;
+  const getFriendBalance = (friend: User): FriendBalance | null => {
+    if (friend.invited_contact && friend.invitation_id) {
+      return (
+        friendBalances.find(fb => fb.friend?.invitation_id === friend.invitation_id) ||
+        friendBalances.find(fb => fb.friend?.id === friend.id) ||
+        null
+      );
+    }
+    return friendBalances.find(fb => fb.friend?.id === friend.id) || null;
   };
 
   const formatCurrency = (amount: number, currency: string = defaultCurrency) => {
@@ -119,7 +127,7 @@ export function FriendsListScreen() {
   };
 
   const renderFriend = ({item}: {item: User}) => {
-    const balanceData = getFriendBalance(item.id);
+    const balanceData = getFriendBalance(item);
     const balanceValue = balanceData?.balance || 0;
     const convertedBalance = balanceData?.converted_balance ?? balanceValue;
     const convertedCurrency = balanceData?.converted_currency || defaultCurrency;
@@ -143,7 +151,11 @@ export function FriendsListScreen() {
                 {item.name}
               </Text>
               <Text style={[styles.friendEmail, {color: secondaryTextColor}]} numberOfLines={1}>
-                {item.invited_contact ? `Invited: ${item.phone || item.email || 'Pending acceptance'}` : item.email}
+                {item.external_contact
+                  ? `Non-member: ${item.phone || item.email || 'Contact'}`
+                  : item.invited_contact
+                  ? `Invited: ${item.phone || item.email || 'Pending acceptance'}`
+                  : item.email}
               </Text>
             </View>
           </View>

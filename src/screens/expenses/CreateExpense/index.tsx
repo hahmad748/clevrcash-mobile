@@ -25,9 +25,23 @@ import {CategoryModal} from '../../../components/modals/CategoryModal';
 import {SplitTypeModal, type SplitType} from '../../../components/modals/SplitTypeModal';
 import {DatePickerModal} from '../../../components/modals/DatePickerModal';
 import {PaidByModal} from '../../../components/modals/PaidByModal';
+import {
+  ExternalContactModal,
+  type ExternalContactInput,
+} from '../../../components/modals/ExternalContactModal';
 import type {User, Category, Currency} from '../../../types/api';
 import {styles} from './styles';
 import { showError, showWarning } from '../../../utils/flashMessage';
+import {
+  getExternalDisplayName,
+  getFriendDisplayName,
+  isPendingFriend,
+} from '../../../utils/expenseDisplay';
+import {
+  fetchFriendBalanceSettled,
+  fetchGroupBalanceSettled,
+  requestSettlementCelebrate,
+} from '../../../utils/settlementCelebration';
 
 
 interface Participant {
@@ -44,19 +58,29 @@ interface ExpenseItem {
   quantity: number;
 }
 
-interface ExternalParticipantInput {
-  name: string;
-  email?: string;
-  phone?: string;
-}
-
 export function CreateExpenseScreen() {
   const route = useRoute();
   const navigation = useNavigation();
   const {colors, isDark} = useTheme();
   const {brand} = useBrand();
   const {user} = useAuth();
-  const {groupId, friendId, externalParticipant} = (route.params as any) || {};
+  const {
+    groupId,
+    friendId,
+    externalParticipant,
+    settlementCelebrateScope,
+    settlementFriendId,
+    settlementInvitationId,
+    settlementExternalParticipantId,
+  } = (route.params as {
+    groupId?: string;
+    friendId?: number;
+    externalParticipant?: {name: string; email?: string; phone?: string};
+    settlementCelebrateScope?: 'friend' | 'group';
+    settlementFriendId?: number;
+    settlementInvitationId?: number;
+    settlementExternalParticipantId?: number;
+  }) || {};
 
   const primaryColor = brand?.primary_color || colors.primary;
   const defaultCurrency = user?.default_currency || 'USD';
@@ -74,10 +98,9 @@ export function CreateExpenseScreen() {
   const [splitType, setSplitType] = useState<SplitType>('equal');
   const [paidBy, setPaidBy] = useState<number>(user?.id || 0);
   const [participants, setParticipants] = useState<Participant[]>([]);
-  const [externalParticipants, setExternalParticipants] = useState<ExternalParticipantInput[]>([]);
-  const [externalName, setExternalName] = useState('');
-  const [externalEmail, setExternalEmail] = useState('');
-  const [externalPhone, setExternalPhone] = useState('');
+  const [externalParticipants, setExternalParticipants] = useState<ExternalContactInput[]>([]);
+  const [showExternalContactModal, setShowExternalContactModal] = useState(false);
+  const [editingExternalIndex, setEditingExternalIndex] = useState<number | null>(null);
   const [reimbursedUserId, setReimbursedUserId] = useState<number | undefined>();
   const [items, setItems] = useState<ExpenseItem[]>([]);
 
@@ -122,9 +145,8 @@ export function CreateExpenseScreen() {
     setPaidBy(user?.id || 0);
     setParticipants([]);
     setExternalParticipants([]);
-    setExternalName('');
-    setExternalEmail('');
-    setExternalPhone('');
+    setShowExternalContactModal(false);
+    setEditingExternalIndex(null);
     setReimbursedUserId(undefined);
     setItems([]);
     setSearchQuery('');
@@ -215,7 +237,7 @@ export function CreateExpenseScreen() {
           setGroupCurrency(group.currency);
           setCurrency(group.currency);
         }
-      } else if (friendId) {
+      } else if (friendId && friendId > 0) {
         const friends = await apiClient.getFriends();
         const friend = friends.find(f => f.id === friendId);
         if (friend) {
@@ -300,16 +322,33 @@ export function CreateExpenseScreen() {
   };
 
   const addParticipant = (selectedUser: User) => {
-    // Prevent duplicates
+    if (isPendingFriend(selectedUser)) {
+      const contact = {
+        name: getFriendDisplayName(selectedUser),
+        email: selectedUser.email,
+        phone: selectedUser.phone,
+      };
+      const duplicate = externalParticipants.some(
+        ext =>
+          (contact.email && ext.email === contact.email) ||
+          (contact.phone && ext.phone === contact.phone) ||
+          ext.name.toLowerCase() === contact.name.toLowerCase(),
+      );
+      if (!duplicate) {
+        setExternalParticipants(prev => [...prev, contact]);
+      }
+      setSearchQuery('');
+      setSearchResults([]);
+      return;
+    }
+
     if (!participants.find(p => p.user_id === selectedUser.id)) {
       setParticipants(prev => {
-        // Double check for duplicates before adding
         const exists = prev.find(p => p.user_id === selectedUser.id);
         if (exists) return prev;
         return [...prev, {user_id: selectedUser.id}];
       });
-      
-      // Add user to availableUsers if not already present
+
       setAvailableUsers(prev => {
         const exists = prev.find(u => u.id === selectedUser.id);
         if (exists) return prev;
@@ -320,27 +359,24 @@ export function CreateExpenseScreen() {
     setSearchResults([]);
   };
 
-  const addExternalParticipant = () => {
-    const name = externalName.trim();
-    if (!name) {
-      showError('Error', 'Enter contact name');
+  const handleSaveExternalContact = (contact: ExternalContactInput) => {
+    if (editingExternalIndex !== null) {
+      setExternalParticipants(prev =>
+        prev.map((item, index) => (index === editingExternalIndex ? contact : item)),
+      );
+      setEditingExternalIndex(null);
       return;
     }
-    if (!externalEmail.trim() && !externalPhone.trim()) {
-      showError('Error', 'Enter email or phone');
-      return;
-    }
+    setExternalParticipants(prev => [...prev, contact]);
+  };
 
-    const external: ExternalParticipantInput = {
-      name,
-      email: externalEmail.trim() || undefined,
-      phone: externalPhone.trim() || undefined,
-    };
+  const openExternalContactModal = (index: number | null = null) => {
+    setEditingExternalIndex(index);
+    setShowExternalContactModal(true);
+  };
 
-    setExternalParticipants(prev => [...prev, external]);
-    setExternalName('');
-    setExternalEmail('');
-    setExternalPhone('');
+  const removeExternalParticipant = (index: number) => {
+    setExternalParticipants(prev => prev.filter((_, i) => i !== index));
   };
 
   const removeParticipant = (userId: number) => {
@@ -541,9 +577,10 @@ export function CreateExpenseScreen() {
   };
 
   const calculatePerPerson = (): string => {
-    if (!amount || participants.length === 0) return '0.00';
+    const totalCount = participants.length + externalParticipants.length;
+    if (!amount || totalCount === 0) return '0.00';
     const total = parseFloat(amount);
-    const perPerson = total / participants.length;
+    const perPerson = total / totalCount;
     return perPerson.toFixed(2);
   };
 
@@ -679,7 +716,26 @@ export function CreateExpenseScreen() {
         }
       }
 
-      // Reset form before navigating back
+      try {
+        if (settlementCelebrateScope === 'group' && groupId) {
+          if (await fetchGroupBalanceSettled(groupId)) {
+            requestSettlementCelebrate({scope: 'group', groupId});
+          }
+        } else if (settlementCelebrateScope === 'friend') {
+          if (
+            await fetchFriendBalanceSettled({
+              friendId: settlementFriendId ?? (friendId && friendId > 0 ? friendId : undefined),
+              invitationId: settlementInvitationId,
+              externalParticipantId: settlementExternalParticipantId,
+            })
+          ) {
+            requestSettlementCelebrate({scope: 'friend'});
+          }
+        }
+      } catch (balanceError) {
+        console.warn('Could not verify settled balance for celebration', balanceError);
+      }
+
       resetForm();
       navigation.goBack();
     } catch (error: any) {
@@ -701,6 +757,7 @@ export function CreateExpenseScreen() {
   const cardBackground = colors.surface;
   const textColor = colors.text;
   const secondaryTextColor = colors.textSecondary;
+  const pendingColor = '#FF9800';
 
   return (
     <View style={[styles.container, {backgroundColor}]}>
@@ -716,7 +773,7 @@ export function CreateExpenseScreen() {
 
           {/* Participants Section */}
           <View style={[styles.section, styles.participantsSection, {backgroundColor: cardBackground}]}>
-            <Text style={[styles.sectionLabel, {color: secondaryTextColor}]}>
+            <Text style={[styles.sectionLabel, styles.participantsSectionLabel, {color: secondaryTextColor}]}>
               {groupId ? 'Group Members' : 'With you and:'}
             </Text>
             <View style={styles.searchContainer}>
@@ -741,6 +798,9 @@ export function CreateExpenseScreen() {
                     {searchResults.map((result, index) => {
                       const isAlreadyAdded = participants.some(p => p.user_id === result.id);
                       const isLastItem = index === searchResults.length - 1;
+                      const isPending = isPendingFriend(result);
+                      const resultColor = isPending ? pendingColor : textColor;
+                      const resultSubColor = isPending ? pendingColor : secondaryTextColor;
                       return (
                         <TouchableOpacity
                           key={`search-result-${result.id}-${index}`}
@@ -753,8 +813,14 @@ export function CreateExpenseScreen() {
                           onPress={() => !isAlreadyAdded && addParticipant(result)}
                           disabled={isAlreadyAdded}>
                           <View>
-                            <Text style={[styles.searchResultText, {color: textColor}]}>{result.name}</Text>
-                            <Text style={[styles.searchResultEmail, {color: secondaryTextColor}]}>{result.email}</Text>
+                            <Text style={[styles.searchResultText, {color: resultColor}]}>
+                              {getFriendDisplayName(result)}
+                            </Text>
+                            {(result.email || result.phone) && (
+                              <Text style={[styles.searchResultEmail, {color: resultSubColor}]}>
+                                {result.email || result.phone}
+                              </Text>
+                            )}
                           </View>
                           {isAlreadyAdded && (
                             <MaterialIcons name="check-circle" size={20} color={primaryColor} />
@@ -765,63 +831,50 @@ export function CreateExpenseScreen() {
                   </ScrollView>
                 </View>
               )}
+              {!groupId && (
+                <TouchableOpacity
+                  style={styles.addContactLink}
+                  onPress={() => openExternalContactModal(null)}>
+                  <MaterialIcons name="person-add" size={16} color={primaryColor} />
+                  <Text style={[styles.addContactLinkText, {color: primaryColor}]}>
+                    Add non-member contact
+                  </Text>
+                  <MaterialIcons name="chevron-right" size={18} color={primaryColor} />
+                </TouchableOpacity>
+              )}
               {!searchQuery && availableUsers.length > 1 && (
                 <View style={styles.availableFriendsContainer}>
                   <Text style={[styles.availableFriendsLabel, {color: secondaryTextColor}]}>
-                    {groupId ? 'Group Members:' : 'Your Friends:'}
+                    {groupId ? 'Group members' : 'Your friends'}
                   </Text>
                 </View>
               )}
             </View>
-            {!groupId && (
-              <View style={{marginTop: 10, gap: 8}}>
-                <Text style={[styles.sectionLabel, {color: secondaryTextColor}]}>
-                  Add non-member contact
-                </Text>
-                <TextInput
-                  style={[styles.searchInput, {backgroundColor: backgroundColor, color: textColor}]}
-                  placeholder="Contact name"
-                  placeholderTextColor={secondaryTextColor}
-                  value={externalName}
-                  onChangeText={setExternalName}
-                />
-                <TextInput
-                  style={[styles.searchInput, {backgroundColor: backgroundColor, color: textColor}]}
-                  placeholder="Email (optional)"
-                  placeholderTextColor={secondaryTextColor}
-                  value={externalEmail}
-                  onChangeText={setExternalEmail}
-                  autoCapitalize="none"
-                />
-                <TextInput
-                  style={[styles.searchInput, {backgroundColor: backgroundColor, color: textColor}]}
-                  placeholder="Phone (optional)"
-                  placeholderTextColor={secondaryTextColor}
-                  value={externalPhone}
-                  onChangeText={setExternalPhone}
-                />
-                <TouchableOpacity
-                  style={[styles.saveButton, {backgroundColor: primaryColor}]}
-                  onPress={addExternalParticipant}>
-                  <Text style={styles.saveButtonText}>Add Contact Participant</Text>
-                </TouchableOpacity>
-              </View>
-            )}
             <View style={styles.chipsContainer}>
               {participants.map((p, index) => {
                 const participantUser = p.user_id ? getSelectedUser(p.user_id) : undefined;
                 const isYou = p.user_id === user?.id;
+                const isPending = !isYou && isPendingFriend(participantUser);
                 return (
                   <View
                     key={`participant-${p.user_id}-${index}`}
                     style={[
                       styles.chip,
+                      isPending && styles.chipPending,
                       {
-                        backgroundColor: isYou ? primaryColor + '20' : colors.surface + '80',
+                        backgroundColor: isYou
+                          ? primaryColor + '20'
+                          : isPending
+                            ? pendingColor + '18'
+                            : colors.surface + '80',
                       },
                     ]}>
-                    <Text style={[styles.chipText, {color: isYou ? primaryColor : textColor}]}>
-                      {isYou ? 'You' : participantUser?.name || 'Unknown'}
+                    <Text
+                      style={[
+                        styles.chipText,
+                        {color: isYou ? primaryColor : isPending ? pendingColor : textColor},
+                      ]}>
+                      {isYou ? 'You' : getFriendDisplayName(participantUser)}
                     </Text>
                     {!isYou && p.user_id && (
                       <TouchableOpacity onPress={() => removeParticipant(p.user_id!)} style={styles.chipRemove}>
@@ -834,10 +887,18 @@ export function CreateExpenseScreen() {
               {externalParticipants.map((external, index) => (
                 <View
                   key={`external-${external.name}-${index}`}
-                  style={[styles.chip, {backgroundColor: colors.surface + '80'}]}>
-                  <Text style={[styles.chipText, {color: textColor}]}>
-                    {external.name} (invite)
-                  </Text>
+                  style={[styles.chip, styles.chipPending, {backgroundColor: pendingColor + '18'}]}>
+                  <TouchableOpacity onPress={() => openExternalContactModal(index)}>
+                    <Text style={[styles.chipText, {color: pendingColor}]}>
+                      {getExternalDisplayName(external)}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => removeExternalParticipant(index)}
+                    style={styles.chipRemove}
+                    hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
+                    <MaterialIcons name="close" size={16} color={textColor} />
+                  </TouchableOpacity>
                 </View>
               ))}
             </View>
@@ -1096,16 +1157,17 @@ export function CreateExpenseScreen() {
                 </View>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[]}
+                style={styles.categoryContainer}
                 onPress={() => setShowCategoryModal(true)}>
-                  <Text style={[styles.fieldLabel, {color: secondaryTextColor}]}>Category</Text>
-                  <View style={[styles.categoryButton, {borderColor: colors.border}]}>
-
-                    <MaterialIcons name="folder" size={20} color={secondaryTextColor} />
-                    <Text style={[styles.categoryButtonText, {color: categoryId ? textColor : secondaryTextColor}]}>
-                      {categoryName || 'Category (Optional)'}
-                    </Text>
-                  </View>
+                <Text style={[styles.fieldLabel, {color: secondaryTextColor}]}>Category (optional)</Text>
+                <View style={[styles.categoryButton, {borderColor: colors.border, backgroundColor: backgroundColor}]}>
+                  <MaterialIcons name="folder" size={20} color={secondaryTextColor} />
+                  <Text
+                    style={[styles.categoryButtonText, {color: categoryId ? textColor : secondaryTextColor}]}
+                    numberOfLines={1}>
+                    {categoryName || 'Select category'}
+                  </Text>
+                </View>
               </TouchableOpacity>
             </View>
           </View>
@@ -1212,6 +1274,18 @@ export function CreateExpenseScreen() {
             }
           }}
           onClose={() => setShowCategoryModal(false)}
+        />
+
+        <ExternalContactModal
+          visible={showExternalContactModal}
+          initialValues={
+            editingExternalIndex !== null ? externalParticipants[editingExternalIndex] : undefined
+          }
+          onSave={handleSaveExternalContact}
+          onClose={() => {
+            setShowExternalContactModal(false);
+            setEditingExternalIndex(null);
+          }}
         />
       </ScreenWrapper>
     </View>

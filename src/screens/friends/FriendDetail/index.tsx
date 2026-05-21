@@ -1,4 +1,4 @@
-import React, {useState, useEffect, useCallback} from 'react';
+import React, {useState, useCallback} from 'react';
 import {
   View,
   Text,
@@ -14,11 +14,16 @@ import {useTheme} from '../../../contexts/ThemeContext';
 import {useBrand} from '../../../contexts/BrandContext';
 import {useAuth} from '../../../contexts/AuthContext';
 import {apiClient} from '../../../services/apiClient';
+import {ConfettiOverlay} from '../../../components/ConfettiOverlay';
 import {ManageRelationshipModal} from '../../../components/modals/ManageRelationshipModal';
 import type {User, FriendBalance, Transaction, Group} from '../../../types/api';
 import {inviteShareService} from '../../../services/inviteShareService';
 import {styles} from './styles';
 import { showError, showSuccess } from '../../../utils/flashMessage';
+import {getPaymentPartyName} from '../../../utils/expenseDisplay';
+import {consumeSettlementCelebrate} from '../../../utils/settlementCelebration';
+
+const EXTERNAL_CONTACT_ID_OFFSET = 1000000;
 
 export function FriendDetailScreen() {
   const route = useRoute();
@@ -26,14 +31,29 @@ export function FriendDetailScreen() {
   const {colors} = useTheme();
   const {brand} = useBrand();
   const {user} = useAuth();
-  const {friendId, invitationId, invitedContact} = route.params as {
-    friendId: number;
-    invitationId?: number;
-    invitedContact?: boolean;
-  };
-  const isInvitedContact = Boolean(invitedContact) || friendId < 0;
+  const {friendId, invitationId, invitedContact, externalParticipantId, externalContact} =
+    route.params as {
+      friendId: number;
+      invitationId?: number;
+      invitedContact?: boolean;
+      externalParticipantId?: number;
+      externalContact?: boolean;
+    };
+  const isExternalContact =
+    Boolean(externalContact) ||
+    Boolean(externalParticipantId) ||
+    friendId <= -EXTERNAL_CONTACT_ID_OFFSET;
+  const isInvitedContact =
+    !isExternalContact &&
+    (Boolean(invitedContact) || (friendId < 0 && friendId > -EXTERNAL_CONTACT_ID_OFFSET));
   const resolvedInvitationId =
-    invitationId ?? (friendId < 0 ? Math.abs(friendId) : undefined);
+    invitationId ??
+    (isInvitedContact && friendId < 0 ? Math.abs(friendId) : undefined);
+  const resolvedExternalId =
+    externalParticipantId ??
+    (friendId <= -EXTERNAL_CONTACT_ID_OFFSET
+      ? Math.abs(friendId) - EXTERNAL_CONTACT_ID_OFFSET
+      : undefined);
   const [friend, setFriend] = useState<User | null>(null);
   const [balance, setBalance] = useState<FriendBalance | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -41,6 +61,7 @@ export function FriendDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [showManageModal, setShowManageModal] = useState(false);
+  const [showConfetti, setShowConfetti] = useState(false);
 
   const primaryColor = brand?.primary_color || colors.primary;
   const backgroundColor = colors.background;
@@ -49,22 +70,37 @@ export function FriendDetailScreen() {
   const secondaryTextColor = colors.textSecondary;
   const defaultCurrency = user?.default_currency || 'USD';
 
-  const loadFriendData = useCallback(async () => {
+  const loadFriendData = useCallback(async (): Promise<boolean> => {
     try {
       setLoading(true);
+      if (isExternalContact && resolvedExternalId) {
+        const [contact, balanceData, transactionsData, sharedGroupsData] = await Promise.all([
+          apiClient.getExternalContact(resolvedExternalId),
+          apiClient.getExternalContactBalance(resolvedExternalId),
+          apiClient.getExternalContactTransactions(resolvedExternalId, {per_page: 10}),
+          apiClient.getExternalContactSharedGroups(resolvedExternalId),
+        ]);
+        setFriend(contact);
+        setBalance(balanceData);
+        setTransactions(transactionsData.data || []);
+        setSharedGroups(sharedGroupsData);
+        const converted = balanceData.converted_balance ?? balanceData.balance ?? 0;
+        return Math.abs(converted) < 0.01;
+      }
+
       if (isInvitedContact && resolvedInvitationId) {
-        const invited = await apiClient.getInvitedContact(resolvedInvitationId);
+        const [invited, balanceData, transactionsData, sharedGroupsData] = await Promise.all([
+          apiClient.getInvitedContact(resolvedInvitationId),
+          apiClient.getInvitedContactBalance(resolvedInvitationId),
+          apiClient.getInvitedContactTransactions(resolvedInvitationId, {per_page: 10}),
+          apiClient.getInvitedContactSharedGroups(resolvedInvitationId),
+        ]);
         setFriend(invited);
-        setBalance({
-          balance: 0,
-          converted_balance: 0,
-          converted_currency: defaultCurrency,
-          friend: invited,
-          balances_by_currency: [],
-        });
-        setTransactions([]);
-        setSharedGroups([]);
-        return;
+        setBalance(balanceData);
+        setTransactions(transactionsData.data || []);
+        setSharedGroups(sharedGroupsData);
+        const converted = balanceData.converted_balance ?? balanceData.balance ?? 0;
+        return Math.abs(converted) < 0.01;
       }
 
       const [balanceData, transactionsData, sharedGroupsData] = await Promise.all([
@@ -76,22 +112,32 @@ export function FriendDetailScreen() {
       setBalance(balanceData);
       setTransactions(transactionsData.data || []);
       setSharedGroups(sharedGroupsData);
+      const converted = balanceData.converted_balance ?? balanceData.balance ?? 0;
+      return Math.abs(converted) < 0.01;
     } catch (error) {
       console.error('Failed to load friend data:', error);
       showError('Error', 'Failed to load friend details');
+      return false;
     } finally {
       setLoading(false);
     }
-  }, [friendId, isInvitedContact, resolvedInvitationId, defaultCurrency]);
+  }, [friendId, isInvitedContact, isExternalContact, resolvedInvitationId, resolvedExternalId]);
 
-  useEffect(() => {
-    loadFriendData();
-  }, [loadFriendData]);
-
-  // Refresh stats when screen comes into focus
   useFocusEffect(
     useCallback(() => {
-      loadFriendData();
+      let active = true;
+      (async () => {
+        const settled = await loadFriendData();
+        if (!active) {
+          return;
+        }
+        if (settled && consumeSettlementCelebrate({scope: 'friend'})) {
+          setShowConfetti(true);
+        }
+      })();
+      return () => {
+        active = false;
+      };
     }, [loadFriendData]),
   );
 
@@ -119,7 +165,39 @@ export function FriendDetailScreen() {
   };
 
   const handleSettleUp = () => {
-    navigation.navigate('SettleUpFriend' as never, {friendId} as never);
+    const settleAmount = Math.abs(
+      balance?.converted_balance ?? balance?.balance ?? 0,
+    );
+    navigation.navigate('SettleUpFriend' as never, {
+      friendId: !isInvitedContact && !isExternalContact ? friendId : undefined,
+      invitationId: resolvedInvitationId,
+      externalParticipantId: resolvedExternalId,
+      amount: settleAmount,
+    } as never);
+  };
+
+  const handleAddExpense = () => {
+    if (!friend) {
+      return;
+    }
+    navigation.navigate('Expenses' as never, {
+      screen: 'CreateExpense',
+      params: {
+        settlementCelebrateScope: 'friend',
+        settlementFriendId: friendId > 0 ? friendId : undefined,
+        settlementInvitationId: resolvedInvitationId,
+        settlementExternalParticipantId: resolvedExternalId,
+        ...(isInvitedContact || isExternalContact
+          ? {
+              externalParticipant: {
+                name: friend.name,
+                email: friend.email,
+                phone: friend.phone,
+              },
+            }
+          : {friendId}),
+      },
+    } as never);
   };
 
   const handleRemind = async () => {
@@ -149,6 +227,15 @@ export function FriendDetailScreen() {
     navigation.goBack();
   };
 
+  const balanceValue = balance?.balance || 0;
+  const convertedBalance = balance?.converted_balance ?? balanceValue;
+  const convertedCurrency = balance?.converted_currency || defaultCurrency;
+  const balancesByCurrency = balance?.balances_by_currency || [];
+  const isOwed = convertedBalance > 0;
+  const isOwe = convertedBalance < 0;
+  const isSettled =
+    !loading && balance != null && Math.abs(convertedBalance) < 0.01;
+
   if (loading) {
     return (
       <View style={[styles.container, styles.centerContent, {backgroundColor}]}>
@@ -164,14 +251,6 @@ export function FriendDetailScreen() {
       </View>
     );
   }
-
-  const balanceValue = balance.balance || 0;
-  const convertedBalance = balance.converted_balance ?? balanceValue;
-  const convertedCurrency = balance.converted_currency || defaultCurrency;
-  const balancesByCurrency = balance.balances_by_currency || [];
-  const isOwed = convertedBalance > 0;
-  const isOwe = convertedBalance < 0;
-  const isSettled = Math.abs(convertedBalance) < 0.01;
 
   return (
     <View style={[styles.container, {backgroundColor}]}>
@@ -191,7 +270,9 @@ export function FriendDetailScreen() {
               <View style={styles.headerInfo}>
                 <Text style={[styles.friendName, {color: textColor}]}>{friend.name}</Text>
                 <Text style={[styles.friendEmail, {color: secondaryTextColor}]}>
-                  {isInvitedContact
+                  {isExternalContact
+                    ? `Non-member contact - ${friend.phone || friend.email || ''}`
+                    : isInvitedContact
                     ? `${friend.profile_associated ? 'Profile linked' : `Invited (${friend.invite_status || 'pending'})`} - ${friend.phone || friend.email || ''}`
                     : friend.email}
                 </Text>
@@ -200,7 +281,6 @@ export function FriendDetailScreen() {
           </View>
 
           {/* Your Balance Card */}
-          {!isInvitedContact && (
           <View style={[styles.card, {backgroundColor: cardBackground}]}>
             <View style={styles.cardHeader}>
               <Text style={[styles.cardTitle, {color: textColor}]}>Your Balance</Text>
@@ -228,10 +308,9 @@ export function FriendDetailScreen() {
               </TouchableOpacity>
             )}
           </View>
-          )}
 
           {/* Balances by Currency Card */}
-          {!isInvitedContact && balancesByCurrency.length > 0 && (
+          {balancesByCurrency.length > 0 && (
             <View style={[styles.card, {backgroundColor: cardBackground}]}>
               <Text style={[styles.cardTitle, {color: textColor}]}>Balances by Currency</Text>
               <View style={styles.currencyBalancesList}>
@@ -270,7 +349,6 @@ export function FriendDetailScreen() {
           )}
 
           {/* Transaction History Card */}
-          {!isInvitedContact && (
           <View style={[styles.card, {backgroundColor: cardBackground}]}>
             <View style={styles.cardHeader}>
               <Text style={[styles.cardTitle, {color: textColor}]}>Transaction History</Text>
@@ -288,32 +366,21 @@ export function FriendDetailScreen() {
                   const transactionCurrency = data?.currency || defaultCurrency;
                   const date = transaction.date || data?.date || transaction.timestamp;
 
-                  // For expenses: use payer, for payments: use fromUser and toUser
                   let payerName = 'Unknown';
                   let recipientName = 'Unknown';
 
                   if (isExpense) {
                     payerName = data?.payer?.name || friend.name || 'Unknown';
                   } else {
-                    // Payment: fromUser and toUser
-                    const fromUser = data?.fromUser || data?.from_user;
-                    const toUser = data?.toUser || data?.to_user;
-
-                    if (fromUser?.name) {
-                      payerName = fromUser.name;
-                    } else if (data?.from_user_id === user?.id) {
-                      payerName = user?.name || 'You';
-                    } else if (data?.from_user_id === friendId) {
-                      payerName = friend.name;
-                    }
-
-                    if (toUser?.name) {
-                      recipientName = toUser.name;
-                    } else if (data?.to_user_id === user?.id) {
-                      recipientName = user?.name || 'You';
-                    } else if (data?.to_user_id === friendId) {
-                      recipientName = friend.name;
-                    }
+                    const contactName = friend?.name;
+                    payerName = getPaymentPartyName(data, 'from', {
+                      currentUser: user ?? undefined,
+                      contactName,
+                    });
+                    recipientName = getPaymentPartyName(data, 'to', {
+                      currentUser: user ?? undefined,
+                      contactName,
+                    });
                   }
 
                   const method = !isExpense ? data?.method : null;
@@ -377,17 +444,16 @@ export function FriendDetailScreen() {
               </Text>
             )}
           </View>
-          )}
 
           {/* Shared Groups Card */}
-          {!isInvitedContact && sharedGroups.length > 0 && (
-            <View style={[styles.card, {backgroundColor: cardBackground}]}>
-              <View style={styles.cardHeader}>
-                <Text style={[styles.cardTitle, {color: textColor}]}>Shared Groups</Text>
-                <Text style={[styles.cardSubtitle, {color: secondaryTextColor}]}>
-                  {sharedGroups.length}
-                </Text>
-              </View>
+          <View style={[styles.card, {backgroundColor: cardBackground}]}>
+            <View style={styles.cardHeader}>
+              <Text style={[styles.cardTitle, {color: textColor}]}>Shared Groups</Text>
+              <Text style={[styles.cardSubtitle, {color: secondaryTextColor}]}>
+                {sharedGroups.length}
+              </Text>
+            </View>
+            {sharedGroups.length > 0 ? (
               <View style={styles.groupsList}>
                 {sharedGroups.map((group, index) => (
                   <TouchableOpacity
@@ -419,8 +485,12 @@ export function FriendDetailScreen() {
                   </TouchableOpacity>
                 ))}
               </View>
-            </View>
-          )}
+            ) : (
+              <Text style={[styles.emptyText, {color: secondaryTextColor}]}>
+                {isInvitedContact ? 'No shared groups yet' : 'No shared groups'}
+              </Text>
+            )}
+          </View>
 
           {/* Actions Card */}
           <View style={[styles.card, {backgroundColor: cardBackground}]}>
@@ -428,9 +498,35 @@ export function FriendDetailScreen() {
             <View style={styles.actionsList}>
               <TouchableOpacity
                 style={[styles.actionButton, {backgroundColor: primaryColor}]}
-                onPress={handleSettleUp}>
-                <Text style={styles.actionButtonText}>{isInvitedContact ? 'Add Expense' : 'Settle Payment'}</Text>
+                onPress={
+                  !isSettled && (isInvitedContact || isExternalContact)
+                    ? handleSettleUp
+                    : isInvitedContact || isExternalContact
+                    ? handleAddExpense
+                    : handleSettleUp
+                }>
+                <Text style={styles.actionButtonText}>
+                  {!isSettled && (isInvitedContact || isExternalContact)
+                    ? 'Settle Payment'
+                    : isInvitedContact || isExternalContact
+                    ? 'Add Expense'
+                    : 'Settle Payment'}
+                </Text>
               </TouchableOpacity>
+              {(isInvitedContact || isExternalContact) && (
+                <TouchableOpacity
+                  style={[
+                    styles.actionButton,
+                    styles.actionButtonSecondary,
+                    {backgroundColor: cardBackground, borderColor: primaryColor},
+                  ]}
+                  onPress={handleAddExpense}>
+                  <MaterialIcons name="add" size={18} color={primaryColor} />
+                  <Text style={[styles.actionButtonTextSecondary, {color: primaryColor}]}>
+                    Add Expense
+                  </Text>
+                </TouchableOpacity>
+              )}
               <TouchableOpacity
                 style={[
                   styles.actionButton,
@@ -443,18 +539,20 @@ export function FriendDetailScreen() {
                   Send Reminder
                 </Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.actionButton,
-                  styles.actionButtonSecondary,
-                  {backgroundColor: cardBackground, borderColor: primaryColor},
-                ]}
-                onPress={() => setShowManageModal(true)}>
-                <MaterialIcons name="settings" size={18} color={primaryColor} />
-                <Text style={[styles.actionButtonTextSecondary, {color: primaryColor}]}>
-                  Manage Relationship
-                </Text>
-              </TouchableOpacity>
+              {!isInvitedContact && !isExternalContact && (
+                <TouchableOpacity
+                  style={[
+                    styles.actionButton,
+                    styles.actionButtonSecondary,
+                    {backgroundColor: cardBackground, borderColor: primaryColor},
+                  ]}
+                  onPress={() => setShowManageModal(true)}>
+                  <MaterialIcons name="settings" size={18} color={primaryColor} />
+                  <Text style={[styles.actionButtonTextSecondary, {color: primaryColor}]}>
+                    Manage Relationship
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
           </View>
         </ScrollView>
@@ -463,32 +561,27 @@ export function FriendDetailScreen() {
         <View style={styles.fabContainer}>
           <TouchableOpacity
             style={[styles.fab, {backgroundColor: primaryColor}]}
-            onPress={() => {
-              navigation.navigate('Expenses' as never, {
-                screen: 'CreateExpense',
-                params: isInvitedContact
-                  ? {
-                      externalParticipant: {
-                        name: friend.name,
-                        email: friend.email,
-                        phone: friend.phone,
-                      },
-                    }
-                  : {friendId},
-              } as never);
-            }}>
+            onPress={handleAddExpense}>
             <MaterialIcons name="add" size={24} color="#FFFFFF" />
           </TouchableOpacity>
         </View>
 
         {/* Manage Relationship Modal */}
-        <ManageRelationshipModal
-          visible={showManageModal}
-          friendName={friend.name}
-          friendId={friendId}
-          onClose={() => setShowManageModal(false)}
-          onRemove={handleRemove}
-          onBlock={handleBlock}
+        {!isInvitedContact && !isExternalContact && (
+          <ManageRelationshipModal
+            visible={showManageModal}
+            friendName={friend.name}
+            friendId={friendId}
+            onClose={() => setShowManageModal(false)}
+            onRemove={handleRemove}
+            onBlock={handleBlock}
+          />
+        )}
+
+        <ConfettiOverlay
+          visible={showConfetti && isSettled}
+          accentColor={primaryColor}
+          onComplete={() => setShowConfetti(false)}
         />
     </View>
   );

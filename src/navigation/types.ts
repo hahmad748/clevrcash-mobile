@@ -7,7 +7,7 @@ import type {Transaction} from '../types/api';
 export type RootStackParamList = {
   Splash: undefined;
   Auth: NavigatorScreenParams<AuthStackParamList>;
-  Main: NavigatorScreenParams<MainTabParamList>;
+  Main: NavigatorScreenParams<DrawerParamList>;
   GroupDetail: {groupId: string};
   FriendDetail: {friendId: number};
   ExpenseDetail: {expenseId: string};

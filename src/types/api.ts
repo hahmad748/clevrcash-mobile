@@ -39,6 +39,8 @@ export interface User {
   friend_code?: string;
   invitation_id?: number;
   invited_contact?: boolean;
+  external_contact?: boolean;
+  external_participant_id?: number;
   invite_status?: 'pending' | 'accepted' | 'expired' | 'cancelled';
   profile_associated?: boolean;
 }
@@ -238,8 +240,9 @@ export interface Attachment {
 export interface Payment {
   id: number;
   blockchain_hash?: string;
-  from_user_id: number;
-  to_user_id: number;
+  from_user_id?: number | null;
+  to_user_id?: number | null;
+  external_participant_id?: number | null;
   group_id?: number;
   amount: number;
   currency: string;
@@ -252,6 +255,10 @@ export interface Payment {
   updated_at: string;
   fromUser?: User;
   toUser?: User;
+  from_user?: User;
+  to_user?: User;
+  external_participant?: ExternalParticipant;
+  externalParticipant?: ExternalParticipant;
   group?: Group;
   attachments?: Attachment[];
   metadata?: Record<string, any>;
@@ -278,7 +285,7 @@ export interface FriendBalance {
   balance: number;
   converted_balance?: number;
   converted_currency?: string;
-  friend: User;
+  friend?: User;
   balances_by_currency?: Array<{currency: string; balance: number}>;
 }
 
